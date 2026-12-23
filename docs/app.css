@@ -31,7 +31,7 @@ input[role=switch]:checked{background:var(--oro)}input[role=switch]:checked::aft
 input.cifra{font-size:1.25rem}
 .icono{width:22px;height:22px;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .campo{display:block;margin:.75rem 0}.campo>span:first-child{display:block;margin-bottom:.3rem;color:var(--niebla);font-size:.875rem}.campo>small{display:block;margin-top:.25rem}
-.junto{display:flex;gap:.5rem}.junto input{flex:1;min-width:0}
+.junto{display:flex;gap:.5rem}.junto input+select{width:auto;flex:none}.junto input{flex:1;min-width:0}
 .botones{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:1rem 0 .25rem}.apilados{flex-direction:column;align-items:stretch}
 .nota{padding-left:.75rem;border-left:2px solid var(--oro);color:var(--marfil)}.ayuda{color:var(--niebla);font-size:.875rem}.vacio{color:var(--niebla);padding:.75rem 0}
 .tilde{display:flex;gap:.6rem;align-items:center;min-height:44px;cursor:pointer}
@@ -82,6 +82,20 @@ input.cifra{font-size:1.25rem}
 .bloque .valor{background:none;border:0;font-weight:500}
 .gemas{display:flex}.gemas button{width:32px;min-height:44px;padding:0;background:none;border:0}.gemas button::before{content:"";width:15px;height:15px;rotate:45deg;border:1.5px solid var(--oro-hondo)}.gemas .llena::before{background:var(--oro);border-color:var(--oro)}
 .defensas{margin-top:1.75rem}.defensas li{border-top:1px solid var(--linea)}.defensas label{display:flex;gap:.75rem;align-items:center;padding:.6rem 0;cursor:pointer}.defensas span{flex:1}.defensas b{font-weight:500;display:block}.defensas output{text-align:right}.defensas output small{display:block}
+
+/* técnicas */
+.solapas small{margin-left:.15rem}.filtros{margin:.25rem 0 0}.filtros>summary{color:var(--niebla)}
+.sello{flex:none;font-style:normal;font-size:.8125rem;padding:.05rem .45rem;border:1px solid;border-radius:3px;color:var(--esmeralda)}.sello.calculado{color:var(--celeste)}.sello.estimado{color:var(--oro);border-style:dashed}.sello.pendiente{color:var(--grana);border-style:dotted}.sello.experimental{color:var(--violeta);border-style:dashed}
+.parte+.parte{margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--oro-hondo)}.parte>header h3{flex:1;margin:0}
+.potencia,.tecnica fieldset{min-width:0;margin:1rem 0;padding:.75rem .85rem;border:0;background:var(--noche)}.potencia legend,.tecnica legend{float:left;width:100%;padding:0;margin-bottom:.4rem;font:400 1.125rem var(--libro);color:var(--oro)}.potencia legend~*,.tecnica legend~*{clear:both}
+input[type=range]{min-height:44px;padding:0;border:0;background:none;accent-color:var(--oro)}.potencia .junto{margin-bottom:.6rem}.potencia .junto input{font-size:1.25rem}.potencia .junto select{width:auto}.unidad{align-self:center;color:var(--niebla);min-width:1.5rem}.potencia .fichas+input{margin-top:.5rem}
+.componentes li,.costes li{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;padding:.6rem 0;border-top:1px solid var(--linea)}.componentes li>div,.costes li>span{flex:1;min-width:9rem}.componentes b{font-weight:500}.componentes small,.costes small{display:block}.componentes output{text-align:right;font:700 1.375rem/1.2 var(--libro)}.componentes output small{font:400 .8125rem var(--ui)}.componentes p,.suponer{flex-basis:100%;margin:.25rem 0}
+.costes{margin-top:1rem}.costes output{font-weight:500}
+.datos-tecnica{margin:.75rem 0}.datos-tecnica>div,.cierre dl>div{display:flex;justify-content:space-between;gap:1rem;padding:.4rem 0;border-top:1px solid var(--linea)}.datos-tecnica dt,.cierre dt{color:var(--niebla)}.datos-tecnica dd,.cierre dd{margin:0;text-align:right}
+.cierre{margin-top:1.25rem;padding-top:.25rem;border-top:1px solid var(--oro-hondo)}.cierre dl{margin:0}.cierre dd{font:700 1.25rem var(--libro)}
+.resolver li{display:grid;gap:.35rem;padding:.7rem 0;border-top:1px solid var(--linea)}.resolver b{font-weight:500}.resolver small{display:block}.resolver .fuera b{color:var(--niebla)}
+.sostenidas,.por-resolver{margin-bottom:1.75rem}.activas li{display:grid;grid-template-columns:1fr minmax(0,11rem);gap:.15rem .75rem;align-items:center;padding:.5rem 0;border-top:1px solid var(--linea)}.activas small{grid-column:1/-1}.sostenidas output small{display:block}.sostenidas output{text-align:right}
+.tecnica>button{justify-self:start}.tecnica .campo>small{font-size:.75rem}.entidad>.botones select{width:auto;max-width:100%}
 
 /* hojas */
 dialog.hoja{text-align:left;width:100%;max-width:560px;max-height:min(90dvh,860px);margin:auto auto 0;padding:0;color:inherit;background:var(--tinta);border:1px solid var(--linea);border-bottom:0;border-radius:10px 10px 0 0;overflow:auto;overscroll-behavior:contain}

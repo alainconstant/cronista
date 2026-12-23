@@ -4,10 +4,14 @@ import { sinTildes } from '../nucleo/paquete.ts';
 import { activas, cabezasDe, campo, deTipo, nombreDe, num, op, texto, type Entidad, type Estado } from '../nucleo/registro.ts';
 import { sintonias } from '../nucleo/reglas.ts';
 import type { Campos, Op, Valor } from '../nucleo/tipos.ts';
+import { esBloque, ESQUEMA } from '../nucleo/esquema.ts';
+import { modalidades } from '../nucleo/ejecucion.ts';
 import { Campo, fechaCorta, Hoja, Icono } from './comunes.tsx';
+import { EditorTecnica } from './EditorTecnica.tsx';
+import { HojaResolver, HojaTecnica } from './Tecnica.tsx';
 import { mesa, useMesa } from './mesa.ts';
 
-const OCULTOS = new Set(['nombre', 'tipo', 'archivado', 'favorito', 'orden']);
+const OCULTOS = new Set(['partes', 'nombre', 'tipo', 'archivado', 'favorito', 'orden']);
 const LARGO = new Set(['texto']);
 
 const indices = new WeakMap<Estado, { e: Entidad; nombre: string; todo: string }[]>();
@@ -64,7 +68,7 @@ function VerValor({ v, abrir }: { v: Valor | undefined; abrir: (id: string) => v
   if (typeof v === 'string' && s.entidades.has(v)) return <button className="enlace" onClick={() => abrir(v)}>{nombreDe(s, v)}</button>;
   if (typeof v === 'string' && /^https:\/\//.test(v)) return <a href={v} target="_blank" rel="noreferrer">{v}</a>;
   if (Array.isArray(v)) return v.length ? <ul className="lista">{v.map((x, i) => <li key={i}><VerValor v={x} abrir={abrir} /></li>)}</ul> : <span>Ninguno</span>;
-  if (typeof v === 'object') return <dl className="mini">{Object.entries(v).map(([k, x]) => <div key={k}><dt>{rotulo(k)}</dt><dd><VerValor v={x} abrir={abrir} /></dd></div>)}</dl>;
+  if (typeof v === 'object') return <dl className="mini">{Object.entries(v).filter(([k]) => k !== 'id').map(([k, x]) => <div key={k}><dt>{k === 'u' ? 'Unidades' : rotulo(k)}</dt><dd><VerValor v={x} abrir={abrir} /></dd></div>)}</dl>;
   return <span>{typeof v === 'number' ? v.toLocaleString('es-AR', { maximumFractionDigits: 9 }) : verValor(v)}</span>;
 }
 
@@ -88,6 +92,7 @@ export function FichaEntidad({ id, abrir, cerrar }: { id: string; abrir: (id: st
   const [historia, setHistoria] = useState<string | null>(null);
   const [nuevo, setNuevo] = useState('');
   const [borrar, setBorrar] = useState(false);
+  const [usa, setUsa] = useState<string | null>(null);
   const citada = useMemo(() => activas(s).filter((x) => x.id !== id && Object.values(x.campos).some((v) => v === id || (Array.isArray(v) && v.includes(id)))), [s, id]);
   if (!e || !e.campos.tipo) return <p className="vacio">Esta ficha ya no existe. Podés recuperarla desde la Crónica.</p>;
   const nombre = texto(e.campos.nombre);
@@ -111,11 +116,16 @@ export function FichaEntidad({ id, abrir, cerrar }: { id: string; abrir: (id: st
         <button className="quieto" aria-pressed={e.campos.favorito === true} aria-label="Favorito" onClick={() => void mesa.hacer(e.campos.favorito === true ? `${nombre} deja de ser favorito` : `${nombre} es favorito`, (x) => [op.fijar(x, id, 'favorito', e.campos.favorito !== true)])}><Icono de="estrella" lleno={e.campos.favorito === true} /></button>
       </header>
       <dl className="campos">{claves.map((k) => (
-        <div key={k} className={LARGO.has(k) ? 'largo' : ''}><dt>{rotulo(k)}</dt>
-          <dd>{edita === k ? <EditorValor inicial={e.campos[k]} guardar={(v) => guardar(k, v)} cancelar={() => setEdita(null)} /> : <>
+        <div key={k} className={LARGO.has(k) ? 'largo' : ''}><dt>{esBloque(k, e.campos[k]) ? ESQUEMA[k]!.titulo : rotulo(k)}</dt>
+          <dd>{edita === k ? esBloque(k, e.campos[k]) ? <EditorTecnica campo={k} inicial={e.campos[k]} guardar={(v) => guardar(k, v)} cancelar={() => setEdita(null)} /> : <EditorValor inicial={e.campos[k]} guardar={(v) => guardar(k, v)} cancelar={() => setEdita(null)} /> : <>
             <VerValor v={e.campos[k]} abrir={abrir} />
             <span className="acciones"><button className="quieto" onClick={() => setEdita(k)}>Editar</button><button className="quieto" onClick={() => setHistoria(k)}>Versiones</button></span></>}</dd></div>))}
       </dl>
+      {edita?.startsWith('+') && edita.length > 1 && <div className="nuevo-campo"><h3>{ESQUEMA[edita.slice(1)]!.titulo}</h3><EditorTecnica campo={edita.slice(1)} inicial={undefined} guardar={(v) => guardar(edita.slice(1), v)} cancelar={() => setEdita(null)} /></div>}
+      {!['personaje', 'recurso', 'objeto', 'atributo', 'habilidad', 'evidencia', 'fuente', 'ejecución', 'opción'].includes(texto(e.campos.tipo)) && <div className="botones">
+        {Array.isArray(e.campos.ejecucion) && e.campos.ejecucion.length > 0 && <button className="principal" onClick={() => setUsa('')}>Preparar</button>}
+        <select aria-label="Agregar a la técnica" value="" onChange={(x) => setEdita(`+${x.target.value}`)}><option value="">{Array.isArray(e.campos.ejecucion) ? 'Completar la técnica' : 'Convertir en técnica ejecutable'}</option>{Object.entries(ESQUEMA).filter(([k]) => e.campos[k] === undefined).map(([k, b]) => <option key={k} value={k}>{b.titulo}</option>)}</select></div>}
+      {usa === '' && <HojaTecnica id={id} modalidad={modalidades(e)[0]!.id} cerrar={() => setUsa(null)} resolver={setUsa} />}{usa && <HojaResolver id={usa} cerrar={() => setUsa(null)} />}
       {edita === '+' ? <div className="nuevo-campo"><Campo rotulo="Nombre del dato"><input value={nuevo} onChange={(x) => setNuevo(x.target.value)} placeholder="Por ejemplo, coste inicial u" /></Campo>
         {nuevo.trim() && <EditorValor inicial={undefined} guardar={(v) => guardar(nuevo.trim().toLowerCase().replace(/\s+/g, '_'), v)} cancelar={() => setEdita(null)} />}</div>
         : <div className="botones"><button onClick={() => setEdita('+')}><Icono de="suma" />Agregar dato</button><button onClick={evolucionar}>Crear versión nueva</button><button className="quieto" onClick={() => setBorrar(true)}>Archivar</button></div>}

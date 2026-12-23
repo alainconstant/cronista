@@ -57,15 +57,21 @@ El estado nunca se guarda: se calcula a partir de una lista de eventos que solo 
 
 `src/nucleo/sincronizar.ts` define el contrato que debe cumplir un servicio (`subir` y `bajar`). Cambiar de proveedor es escribir otro adaptador de esas dos funciones.
 
+## Técnicas y acciones
+
+Cualquier ficha del Códice con el dato `ejecucion` aparece en combate: no hay una lista de acciones en el código. `src/nucleo/esquema.ts` describe cada dato, y de ahí salen el editor, la validación al importar, la guía y el JSON Schema que se descargan desde Datos.
+
+El motor (`src/nucleo/ejecucion.ts`) calcula potencia, costes, descuentos y combinaciones. Lo que no tiene una configuración adjudicada ni una regla queda pendiente. Las fórmulas pasan por un intérprete propio que solo conoce números, funciones y variables autorizadas.
+
 ## Bloque de cambios
 
 La app incorpora texto del DM con este formato, siempre con vista previa. Desde Datos podés copiar las instrucciones para el DM.
 
 ```json
-{"formato": "cronista/cambios", "version": 1, "titulo": "STAMP 122", "cambios": [
-  {"op": "mover", "recurso": "energia.alfa", "delta": -120, "ref": "s122-1", "motivo": "Hamingja"},
-  {"op": "lectura", "recurso": "energia.beta", "valor": 3255.11},
-  {"op": "fijar", "id": "capacidad.godspeed_i", "campo": "estado", "valor": "reproducible"},
+{"formato": "cronista/cambios", "version": 1, "titulo": "Escena 12", "cambios": [
+  {"op": "mover", "recurso": "recursos.energia", "delta": -120, "ref": "e12-1", "motivo": "Gasto de la escena"},
+  {"op": "lectura", "recurso": "recursos.puntos", "valor": 1234.5},
+  {"op": "fijar", "id": "capacidad.ejemplo", "campo": "estado", "valor": "reproducible"},
   {"op": "crear", "id": "capacidad.nueva", "tipo": "capacidad", "nombre": "Nueva", "campos": {"coste_inicial_u": null}}
 ]}
 ```

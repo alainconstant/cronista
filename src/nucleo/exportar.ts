@@ -89,19 +89,21 @@ export const estimarTokens = (t: string) => Math.ceil(t.length / 3.6);
 /** Instrucciones para que el DM devuelva los cambios en un bloque que la app entiende. */
 export function pedidoAlDM(s: Estado): string {
   const rec = deTipo(s, 'recurso').map((r) => `${r.id} (${texto(r.campos.nombre)})`).join(', ');
+  const [r1, r2] = [...deTipo(s, 'recurso').filter((r) => r.campos.grupo === 'energía'), ...deTipo(s, 'recurso')].map((r) => r.id);
+  const cap = activas(s).find((e) => e.campos.tipo === 'capacidad')?.id ?? 'capacidad.ejemplo';
   return `Al cerrar cada escena, agregá un bloque \`\`\`json con los cambios de mi personaje para que mi app los incorpore. Usá exactamente este formato:
 
 \`\`\`json
 {
   "formato": "cronista/cambios",
   "version": 1,
-  "titulo": "Escena o STAMP",
-  "fuente": "STAMP 122",
+  "titulo": "Nombre de la escena",
+  "fuente": "Escena 12",
   "cambios": [
-    {"op": "mover", "recurso": "energia.alfa", "delta": -120, "ref": "stamp122-hamingja-1", "motivo": "Recuperación de Hamingja"},
-    {"op": "lectura", "recurso": "energia.beta", "valor": 3255.11, "motivo": "Medición al cierre"},
-    {"op": "fijar", "id": "capacidad.godspeed_i", "campo": "estado", "valor": "reproducible"},
-    {"op": "crear", "id": "capacidad.nombre_en_minusculas", "tipo": "capacidad", "nombre": "Nombre", "campos": {"perspectiva": "Alfa", "estado": "experimental", "detalle": "Qué hace y qué límites tiene", "coste_inicial_u": null}}
+    {"op": "mover", "recurso": "${r1 ?? 'recursos.energia'}", "delta": -120, "ref": "escena12-gasto-1", "motivo": "Por qué se gastó"},
+    {"op": "lectura", "recurso": "${r2 ?? 'recursos.energia'}", "valor": 1234.5, "motivo": "Medición al cierre"},
+    {"op": "fijar", "id": "${cap}", "campo": "estado", "valor": "reproducible"},
+    {"op": "crear", "id": "capacidad.nombre_en_minusculas", "tipo": "capacidad", "nombre": "Nombre", "campos": {"estado": "experimental", "detalle": "Qué hace y qué límites tiene", "coste_inicial_u": null}}
   ]
 }
 \`\`\`

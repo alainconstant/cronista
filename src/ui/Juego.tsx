@@ -4,7 +4,11 @@ import { leerFormula, rango, tirar } from '../nucleo/dados.ts';
 import { campo, deTipo, nombreDe, num, op, texto, type Entidad, type Estado } from '../nucleo/registro.ts';
 import { cdConcentracion, conSigno, desglose, maximoDe } from '../nucleo/reglas.ts';
 import type { Op, Valor } from '../nucleo/tipos.ts';
+import { biblioteca, esTecnica, inicial, resolverTecnica, type Modalidad } from '../nucleo/ejecucion.ts';
+import { MOMENTOS } from '../nucleo/esquema.ts';
+import { Filtros, hayFiltro, pasa, SIN_FILTRO, type Filtro } from './Filtros.tsx';
 import { Campo, Hoja, HojaDesglose, Icono } from './comunes.tsx';
+import { HojaResolver, HojaTecnica, HojaTiempo, PorResolver, Sostenidas } from './Tecnica.tsx';
 import { mesa, useMesa } from './mesa.ts';
 
 type Costo = { recurso: string; cantidad: number | null; ensayo?: boolean };
@@ -165,8 +169,8 @@ function Danio({ formula, nombre }: { formula: string; nombre: string }) {
   );
 }
 
-const ECONOMIA: Record<string, string> = { acción: 'accion', adicional: 'adicional', reacción: 'reaccion' };
-const marcar = (s: Estado, economia: string): Op[] => (ECONOMIA[economia] && s.entidades.has('combate') ? [op.fijar(s, 'combate', ECONOMIA[economia]!, true)] : []);
+export const ECONOMIA: Record<string, string> = { acción: 'accion', adicional: 'adicional', reacción: 'reaccion', movimiento: 'movimiento' };
+export const marcar = (s: Estado, economia: string): Op[] => (ECONOMIA[economia] && s.entidades.has('combate') ? [op.fijar(s, 'combate', ECONOMIA[economia]!, true)] : []);
 
 function HojaOpcion({ id, cerrar }: { id: string; cerrar: () => void }) {
   const { estado: s } = useMesa();
@@ -266,20 +270,26 @@ function HojaOpcion({ id, cerrar }: { id: string; cerrar: () => void }) {
   );
 }
 
-const GRUPOS: [string, string][] = [['acción', 'Acción'], ['adicional', 'Adicional'], ['reacción', 'Reacción'], ['al impactar', 'Al impactar'], ['libre', 'Libres']];
-
 /** Por qué no se puede usar ahora, o null si se puede. */
-function impedimento(s: Estado, o: Entidad): string | null {
-  const eco = ECONOMIA[texto(o.campos.economia)];
-  if (eco && campo(s, 'combate', eco) === true) return `Ya usaste tu ${texto(o.campos.economia) === 'adicional' ? 'acción adicional' : texto(o.campos.economia)}`;
-  for (const c of costosDe(o)) if (c.recurso !== 'energía' && (saldoDe(s, c.recurso)?.num() ?? 0) < (c.cantidad ?? 1)) return `Sin usos de ${nombreDe(s, c.recurso)}`;
+export function impedimento(s: Estado, o: Entidad, m: Modalidad): string | null {
+  const eco = ECONOMIA[m.momento];
+  if (eco && campo(s, 'combate', eco) === true) return `Ya usaste tu ${m.momento === 'adicional' ? 'acción adicional' : m.momento}`;
+  const pide = [...costosDe(o), ...(Array.isArray(m.datos.usa) ? (m.datos.usa as unknown as Costo[]) : [])];
+  for (const c of pide) if (c.recurso !== 'energía' && (saldoDe(s, c.recurso)?.num() ?? 0) < (c.cantidad ?? 1)) return `Sin usos de ${nombreDe(s, c.recurso)}`;
   if (o.campos.requiere && campo(s, texto(o.campos.requiere), 'activo') !== true) return `Requiere ${nombreDe(s, texto(o.campos.requiere))}`;
   return null;
 }
+const pieDe = (s: Estado, o: Entidad, m: Modalidad): string => {
+  if (!esTecnica(o)) return [o.campos.ataque ? conSigno(num(o.campos.ataque)) : '', texto(o.campos.danio), ...costosDe(o).map((c) => (c.recurso === 'energía' ? `${c.cantidad!.toLocaleString('es-AR')} u` : `${nombreDe(s, c.recurso) === texto(o.campos.nombre) ? 'quedan' : nombreDe(s, c.recurso)} ${saldoDe(s, c.recurso)?.ver(0) ?? '¿?'}`))].filter(Boolean).join(', ');
+  const r = resolverTecnica(s, o, inicial(o, m.id));
+  const d = r.componentes.filter((c) => c.dados);
+  return [typeof r.ataque === 'number' ? conSigno(r.ataque) : '', d.length > 1 ? `${d.length} componentes` : d[0]?.dados ?? '', Array.isArray(o.campos.partes) ? 'combinación' : r.costes.length ? (r.total ? `${r.total.ver()} u` : 'coste pendiente') : ''].filter(Boolean).join(', ');
+};
 
 function Turno({ abrir }: { abrir: (h: string) => void }) {
   const { estado: s, dadosDigitales } = useMesa();
   const [g, setG] = useState('acción');
+  const [filtro, setFiltro] = useState<Filtro>(SIN_FILTRO);
   const [regen, setRegen] = useState('');
   const ronda = num(campo(s, 'combate', 'ronda'));
   const formula = texto(personaje(s)?.campos.regeneracion_turno);
@@ -291,7 +301,12 @@ function Turno({ abrir }: { abrir: (h: string) => void }) {
     ...(e.entidades.has('combate') ? [] : [op.crear('combate', 'combate', 'Combate')]),
     op.fijar(e, 'combate', 'ronda', sig), op.fijar(e, 'combate', 'regenero_en', null), ...['accion', 'adicional', 'reaccion', 'movimiento'].map((k) => op.fijar(e, 'combate', k, false)),
   ]);
-  const ops = deTipo(s, 'opción').filter((o) => o.campos.economia === g);
+  const todas = biblioteca(s).filter(({ entidad, modalidad }) => pasa(s, entidad, filtro) && (!filtro.disponibles || !impedimento(s, entidad, modalidad)));
+  const conItems = new Map<string, number>();
+  todas.forEach(({ modalidad: m }) => conItems.set(m.momento, (conItems.get(m.momento) ?? 0) + 1));
+  const fijos = ['acción', 'adicional', 'reacción', 'al impactar', 'libre'];
+  const momentos = [...fijos, ...[...MOMENTOS, ...conItems.keys()].filter((m, i, l) => !fijos.includes(m) && conItems.has(m) && l.indexOf(m) === i)];
+  const ops = todas.filter(({ modalidad: m }) => m.momento === g).sort((a, b) => Number(b.entidad.campos.favorito === true) - Number(a.entidad.campos.favorito === true) || num(a.entidad.campos.orden, 500) - num(b.entidad.campos.orden, 500) || texto(a.entidad.campos.nombre).localeCompare(texto(b.entidad.campos.nombre), 'es'));
   return (
     <section className="turno" aria-labelledby="t-turno">
       <header>
@@ -312,15 +327,17 @@ function Turno({ abrir }: { abrir: (h: string) => void }) {
             {dadosDigitales && <button onClick={() => sumarVida(tirar(leerFormula(formula)!).total)}>Tirar</button>}</span></div>
       )}
       {vencidos.map((e) => <div key={e.id} className="franja"><span>{texto(e.campos.nombre)} cumplió su minuto.</span><button onClick={() => void mesa.hacer(`${texto(e.campos.nombre)}: terminó`, (x) => [op.fijar(x, e.id, 'activo', false)])}>Apagar</button></div>)}
-      <div className="solapas" role="tablist">{GRUPOS.map(([k, n]) => <button key={k} role="tab" aria-selected={g === k} onClick={() => setG(k)}>{n}</button>)}</div>
+      <Filtros valor={filtro} poner={setFiltro} />
+      <div className="solapas" role="tablist">{momentos.map((k) => <button key={k} role="tab" aria-selected={g === k} onClick={() => setG(k)}>{k[0]!.toUpperCase() + k.slice(1)}{conItems.get(k) ? <small> {conItems.get(k)}</small> : null}</button>)}</div>
       <ul className="opciones">
-        {ops.map((o) => {
-          const no = impedimento(s, o);
-          const on = o.campos.activa && campo(s, texto(o.campos.activa), 'activo') === true;
-          const pie = [o.campos.ataque ? `${conSigno(num(o.campos.ataque))}` : '', texto(o.campos.danio), ...costosDe(o).map((c) => (c.recurso === 'energía' ? `${c.cantidad!.toLocaleString('es-AR')} u` : `${nombreDe(s, c.recurso) === texto(o.campos.nombre) ? 'quedan' : nombreDe(s, c.recurso)} ${saldoDe(s, c.recurso)?.ver(0) ?? '¿?'}`))].filter(Boolean).join(', ');
-          return <li key={o.id}><button className={no ? 'no' : ''} onClick={() => abrir(o.id)}><span><b>{texto(o.campos.nombre)}</b>{on && <em>Encendido</em>}<small>{no ?? texto(o.campos.detalle)}</small></span>{pie && <output>{pie}</output>}</button></li>;
+        {ops.map(({ entidad: o, modalidad: m }) => {
+          const no = impedimento(s, o, m);
+          const efecto = texto(o.campos.activa ?? m.datos.activa);
+          const on = (efecto && campo(s, efecto, 'activo') === true) || (!!o.campos.estado_activo && o.campos.estado_activo !== 'inactiva');
+          const pie = pieDe(s, o, m);
+          return <li key={`${o.id}/${m.id}`}><button className={no ? 'no' : ''} onClick={() => abrir(esTecnica(o) ? `tecnica:${o.id}:${m.id}` : o.id)}><span><b>{texto(o.campos.nombre)}{m.nombre && `: ${m.nombre}`}</b>{on && <em>Encendido</em>}<small>{no ?? ([texto(o.campos.perspectiva), texto(m.datos.condicion) || texto(o.campos.detalle)].filter(Boolean).join('. '))}</small></span>{pie && <output>{pie}</output>}</button></li>;
         })}
-        {!ops.length && <li className="vacio">No hay opciones cargadas acá. Creá una en el Códice con el tipo "opción".</li>}
+        {!ops.length && <li className="vacio">{hayFiltro(filtro) ? 'Ninguna acción pasa los filtros en este momento.' : 'Todavía no hay acciones acá. En el Códice, agregale una modalidad de ejecución a cualquier ficha y aparece sola.'}</li>}
       </ul>
     </section>
   );
@@ -421,8 +438,8 @@ export function Juego() {
         </div>
       </div>
       <Turno abrir={setH} />
-      <div className="col-c"><Recursos abrir={setH} /><Defensas /></div>
-      {h === 'vida' ? <HojaVida cerrar={cerrar} /> : h === 'descanso' ? <HojaDescanso cerrar={cerrar} /> : h === 'estado' ? <HojaEstado cerrar={cerrar} />
+      <div className="col-c"><PorResolver abrir={setH} /><Sostenidas abrir={setH} /><Recursos abrir={setH} /><Defensas /></div>
+      {h?.startsWith('tecnica:') ? <HojaTecnica key={h} id={h.split(':')[1]!} modalidad={h.split(':')[2]!} cerrar={cerrar} resolver={(x) => setH(`resolver:${x}`)} /> : h?.startsWith('resolver:') ? <HojaResolver key={h} id={h.slice(9)} cerrar={cerrar} /> : h === 'tiempo' ? <HojaTiempo cerrar={cerrar} /> : h === 'vida' ? <HojaVida cerrar={cerrar} /> : h === 'descanso' ? <HojaDescanso cerrar={cerrar} /> : h === 'estado' ? <HojaEstado cerrar={cerrar} />
         : h === 'ca' || h === 'iniciativa' ? <HojaDesglose objetivo={h} cerrar={cerrar} />
         : h && campo(s, h, 'tipo') === 'opción' ? <HojaOpcion id={h} cerrar={cerrar} /> : h ? <HojaRecurso id={h} cerrar={cerrar} /> : null}
     </div>

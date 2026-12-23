@@ -5,6 +5,8 @@ import { preparar, type Archivo, type Plan, type Renglon } from '../nucleo/paque
 import { nombreDe, op, type Conflicto } from '../nucleo/registro.ts';
 import { Dec } from '../nucleo/decimal.ts';
 import type { Op, Valor } from '../nucleo/tipos.ts';
+import { esquemaJSON } from '../nucleo/esquema.ts';
+import { guia } from '../nucleo/guia.ts';
 import { Campo, copiar, descargar, fechaCorta, Hoja, Icono } from './comunes.tsx';
 import { mesa, useMesa, VERSION_APP } from './mesa.ts';
 
@@ -158,6 +160,10 @@ export function Datos({ instalar, abrirConexion }: { instalar: (() => void) | nu
         <div className="fichas">{(Object.keys(SECCIONES) as Seccion[]).map((k) => <button key={k} aria-pressed={secciones.includes(k)} onClick={() => setSecciones(secciones.includes(k) ? secciones.filter((x) => x !== k) : [...secciones, k])}>{SECCIONES[k]}</button>)}</div>
         <textarea className="bloque-dm" readOnly rows={9} value={bloque} aria-label="Texto para el DM" />
         <div className="botones"><button className="principal" onClick={() => void copiar(bloque, 'El texto quedó')}>Copiar para el DM</button><small>{bloque.length.toLocaleString('es-AR')} caracteres, unos {estimarTokens(bloque).toLocaleString('es-AR')} tokens</small></div>
+      </section>
+      <section><h2>Catálogo de técnicas</h2>
+        <p>Quien prepare tus técnicas necesita la guía: explica cada dato, trae un ejemplo y lista los ids de tus fichas. El archivo que te devuelva se abre arriba, en Abrir archivos.</p>
+        <div className="botones"><button onClick={() => descargar('Cronista_guia_de_tecnicas.md', guia(s), 'text/markdown')}>Descargar la guía</button><button onClick={() => descargar('Cronista_esquema.json', JSON.stringify(esquemaJSON(), null, 2))}>Descargar el esquema</button></div>
       </section>
       <section><h2>Copias de seguridad</h2>
         <p>{ultimaCopia ? `Última copia: ${fechaCorta(ultimaCopia)}. ` : 'Todavía no hiciste ninguna copia. '}{sinCopia ? `Hay ${sinCopia} ${sinCopia === 1 ? 'cambio' : 'cambios'} sin copiar.` : 'Está al día.'}</p>

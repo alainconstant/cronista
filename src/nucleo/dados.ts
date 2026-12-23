@@ -52,3 +52,16 @@ export function leerUmbrales(t: string): { cd: number; texto: string }[] {
     return m ? [{ cd: Number(m[1]), texto: m[2]!.trim() }] : [];
   });
 }
+
+/** Junta dados iguales: 30d10+40 y 10d10 dan 40d10+40. */
+export function sumarFormulas(a: Formula, b: Formula, veces = 1): Formula {
+  const m = new Map<number, number>();
+  for (const d of a.dados) m.set(d.caras, (m.get(d.caras) ?? 0) + d.n);
+  for (const d of b.dados) m.set(d.caras, (m.get(d.caras) ?? 0) + d.n * veces);
+  return { dados: [...m].filter(([, n]) => n).map(([caras, n]) => ({ n, caras })), fijo: a.fijo + b.fijo * veces };
+}
+export const escribirFormula = (f: Formula): string => {
+  const t = f.dados.map((d, i) => `${d.n < 0 ? '-' : i ? '+' : ''}${Math.abs(d.n)}d${d.caras}`).join('') + (f.fijo || !f.dados.length ? `${f.fijo < 0 ? '' : f.dados.length ? '+' : ''}${f.fijo}` : '');
+  return t || '0';
+};
+export const promedio = (f: Formula) => f.fijo + f.dados.reduce((t, d) => t + (d.n * (d.caras + 1)) / 2, 0);

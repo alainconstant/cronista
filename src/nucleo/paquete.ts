@@ -1,5 +1,6 @@
 import { Dec } from './decimal.ts';
 import { canonico, huella, sha256 } from './huella.ts';
+import { esBloque, validarCampo, validarTecnica } from './esquema.ts';
 import { convertirFicha, esFichaDocumental } from './importarD49.ts';
 import { activas, calcular, campo, nombreDe, op as hacer, texto, type Estado } from './registro.ts';
 
@@ -78,14 +79,18 @@ export function planificar(s: Estado, p: Paquete): Renglon[] {
   for (const c0 of p.cambios) {
     if (c0.op === 'crear') {
       if (!s.entidades.has(c0.id)) {
-        agregar(c0, { situacion: 'nuevo', titulo: `${c0.nombre}`, despues: c0.tipo });
+        const mal = validarTecnica(c0.campos ?? {});
+        const tocayo = ['capacidad', 'técnica'].includes(c0.tipo) ? activas(s).find((e) => ['capacidad', 'técnica'].includes(texto(e.campos.tipo)) && limpiar(texto(e.campos.nombre)) === limpiar(c0.nombre)) : undefined;
+        agregar(c0, mal.length ? { situacion: 'no se puede', titulo: c0.nombre, motivo: `${mal.slice(0, 4).join('. ')}${mal.length > 4 ? `. Y ${mal.length - 4} problemas más` : ''}` }
+          : tocayo ? { situacion: 'posible duplicado', titulo: c0.nombre, motivo: `Ya hay una ficha con ese nombre. Para completarla, usá el id ${tocayo.id}` }
+          : { situacion: 'nuevo', titulo: `${c0.nombre}`, despues: [c0.tipo, ...(Array.isArray(c0.campos?.ejecucion) ? [(c0.campos.ejecucion as { momento?: string }[]).map((m) => m.momento).join(', ')] : [])].join(': ') });
         continue;
       }
       // ya existe: se propone solo lo que difiere, campo por campo
       const campos: Campos = { nombre: c0.nombre, tipo: c0.tipo, ...(c0.campos ?? {}) };
       const distintos = Object.entries(campos).filter(([k, v]) => canonico(campo(s, c0.id, k)) !== canonico(v) || campo(s, c0.id, k) === undefined);
       if (!distintos.length) agregar(c0, { situacion: 'igual', titulo: c0.nombre });
-      for (const [k, v] of distintos) agregar({ op: 'fijar', id: c0.id, campo: k, valor: v, motivo: c0.motivo, fuente: c0.fuente }, { situacion: 'cambia', titulo: `${nombreDe(s, c0.id)} · ${k.replace(/_/g, ' ')}`, antes: ver(campo(s, c0.id, k)), despues: ver(v) });
+      for (const [k, v] of distintos) { const mal = campo(s, c0.id, 'ejecucion') || c0.campos?.ejecucion || esBloque(k, v) ? validarCampo(k, v) : []; if (mal.length) { agregar({ op: 'fijar', id: c0.id, campo: k, valor: v }, { situacion: 'no se puede', titulo: `${nombreDe(s, c0.id)} · ${k}`, motivo: mal.slice(0, 4).join('. ') }); continue; } agregar({ op: 'fijar', id: c0.id, campo: k, valor: v, motivo: c0.motivo, fuente: c0.fuente }, { situacion: 'cambia', titulo: `${nombreDe(s, c0.id)} · ${k.replace(/_/g, ' ')}`, antes: ver(campo(s, c0.id, k)), despues: ver(v) }); }
       continue;
     }
     if (c0.op === 'fijar') {
@@ -93,6 +98,8 @@ export function planificar(s: Estado, p: Paquete): Renglon[] {
       if (!id) { agregar(c0, { situacion: 'no se puede', titulo: `${c0.id} · ${c0.campo}`, motivo: 'No encuentro esa ficha, o hay más de una con ese nombre' }); continue; }
       const c = { ...c0, id };
       const antes = campo(s, id, c.campo);
+      const mal = campo(s, id, 'ejecucion') || esBloque(c.campo, c.valor) ? validarCampo(c.campo, c.valor) : [];
+      if (mal.length) { agregar(c, { situacion: 'no se puede', titulo: `${nombreDe(s, id)} · ${c.campo}`, motivo: mal.slice(0, 4).join('. ') }); continue; }
       const igual = antes !== undefined && canonico(antes) === canonico(c.valor);
       agregar(c, { situacion: igual ? 'igual' : 'cambia', titulo: `${nombreDe(s, id)} · ${c.campo.replace(/_/g, ' ')}`, antes: ver(antes), despues: ver(c.valor) });
       continue;

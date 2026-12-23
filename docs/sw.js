@@ -1,5 +1,5 @@
 /* Guarda la app completa para usarla sin conexión. Los datos del personaje no pasan por acá. */
-const CACHE = 'cronista-9cba2e5d296d';
+const CACHE = 'cronista-37eda7359f24';
 const ARCHIVOS = ["./","./app.css","./app.js","./icono-192.png","./icono-512.png","./icono.svg","./index.html","./letras/Cardo-OFL.txt","./letras/FiraSans-OFL.txt","./letras/cardo-400.woff2","./letras/cardo-400i.woff2","./letras/cardo-700.woff2","./letras/fira-400.woff2","./letras/fira-500.woff2","./manifest.webmanifest"];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS))));
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
