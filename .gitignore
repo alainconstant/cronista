@@ -1,0 +1,6 @@
+node_modules/
+sitio/
+suelta/
+# Los datos de campaña no van al repositorio
+*_inicio.json
+*_copia_*.json

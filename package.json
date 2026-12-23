@@ -1,0 +1,14 @@
+{
+  "name": "cronista", "version": "0.2.0", "private": true, "type": "module",
+  "description": "Administrador de personaje para campañas largas. Local primero, sin conexión y preparado para sincronizar.",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "construir": "node herramientas/construir.mjs",
+    "probar": "node --test pruebas/*.test.ts",
+    "tipos": "tsc -p .",
+    "servir": "node herramientas/servir.mjs",
+    "publicar": "npm run construir && node herramientas/publicar.mjs"
+  },
+  "dependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" },
+  "devDependencies": { "@types/node": "^22.0.0", "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "esbuild": "^0.27.0", "typescript": "^6.0.0" }
+}
