@@ -21,7 +21,7 @@ const listar = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => 
 const archivos = listar('sitio').filter((f) => !f.endsWith('.nojekyll')).map((f) => f.split(path.sep).slice(1).join('/')).sort();
 const h = createHash('sha256');
 archivos.forEach((f) => h.update(f).update(fs.readFileSync(path.join('sitio', f))));
-fs.writeFileSync('sitio/sw.js', fs.readFileSync('src/sw.js', 'utf8').replace('__HUELLA__', h.digest('hex').slice(0, 12)).replace('__ARCHIVOS__', JSON.stringify(['./', ...archivos.map((f) => `./${f}`)])));
+fs.writeFileSync('sitio/sw.js', fs.readFileSync('src/sw.js', 'utf8').replace('__HUELLA__', h.digest('hex').slice(0, 12)).replace('__ARCHIVOS__', JSON.stringify(Object.fromEntries([['./', 'index.html'], ...archivos.map((f) => [`./${f}`, f])].map(([k, f]) => [k, createHash('sha256').update(fs.readFileSync(path.join('sitio', f))).digest('hex')])))));
 
 const cssSuelto = css.replace(/url\(\.\/(letras\/[^)]+)\)/g, (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.join('publico', f)).toString('base64')})`);
 const codigo = (await js(true)).replace(/<\/script/gi, '<\\/script');

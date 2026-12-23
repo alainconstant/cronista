@@ -132,6 +132,22 @@ export function HojaConflictos({ cerrar }: { cerrar: () => void }) {
   );
 }
 
+/** Busca una versión nueva y la aplica. Dice siempre cómo terminó. */
+async function actualizar() {
+  const r = await navigator.serviceWorker?.getRegistration();
+  if (!r) return mesa.avisar('Esta copia no se actualiza sola: descargá la nueva o usá la app instalada.', { mal: true });
+  try { await r.update(); } catch { return mesa.avisar('No pude consultar. Revisá la conexión y probá de nuevo.', { mal: true }); }
+  const w = r.installing ?? r.waiting;
+  if (!w) return mesa.avisar(`Ya tenés la última versión, ${VERSION_APP}`);
+  mesa.avisar('Bajando la versión nueva');
+  const ver = () => {
+    if (w.state === 'installed') w.postMessage('activar');
+    if (w.state === 'redundant') mesa.avisar('La versión nueva todavía se está publicando. Probá en unos minutos.', { mal: true });
+  };
+  w.addEventListener('statechange', ver);
+  ver();
+}
+
 const INICIAL: Seccion[] = ['estado', 'recursos', 'defensas', 'investigacion'];
 export function Datos({ instalar, abrirConexion }: { instalar: (() => void) | null; abrirConexion: () => void }) {
   const { estado: s, cronica, cronicas, documentos, sinCopia, ultimaCopia, nube } = useMesa();
@@ -182,7 +198,7 @@ export function Datos({ instalar, abrirConexion }: { instalar: (() => void) | nu
         <ul className="movimientos">{cronicas.map((c) => <li key={c.id}><span>{c.nombre}</span>{c.id === cronica?.id ? <em>Abierta</em> : <button onClick={() => void mesa.elegirCronica(c)}>Abrir</button>}</li>)}</ul>
         <Campo rotulo="Crear otra"><span className="junto"><input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre" /><button disabled={!nombre.trim()} onClick={() => { void mesa.crearCronica(nombre.trim()); setNombre(''); }}>Crear</button></span></Campo>
       </section>
-      <section><h2>Esta app</h2><p>Versión {VERSION_APP}. {s.eventos.length} cambios guardados.</p>{instalar && <button onClick={instalar}><Icono de="datos" />Instalar en este equipo</button>}</section>
+      <section><h2>Esta app</h2><p>Versión {VERSION_APP}. {s.eventos.length} cambios guardados.</p><div className="botones"><button onClick={() => void actualizar()}>Buscar actualización</button>{instalar && <button onClick={instalar}><Icono de="datos" />Instalar en este equipo</button>}</div></section>
       {imp.vista()}
     </div>
   );

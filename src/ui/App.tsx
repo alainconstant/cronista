@@ -8,7 +8,7 @@ import { Dados } from './Dados.tsx';
 import { Datos, HojaConflictos, leerArchivos, useImportador } from './Datos.tsx';
 import { Ficha } from './Ficha.tsx';
 import { Juego, personaje } from './Juego.tsx';
-import { mesa, useMesa } from './mesa.ts';
+import { mesa, useMesa, VERSION_APP } from './mesa.ts';
 
 const VISTAS = [['juego', 'Juego'], ['dados', 'Dados'], ['inventario', 'Inventario'], ['codice', 'Códice'], ['ficha', 'Ficha'], ['cronica', 'Crónica'], ['datos', 'Datos']] as const;
 type Vista = (typeof VISTAS)[number][0];
@@ -50,6 +50,10 @@ export function App() {
       if (x) mesa.proponerProyecto(x); else mesa.avisar('Ese enlace está incompleto. Copialo de nuevo desde el otro equipo.', { mal: true });
     };
     if (f.lista) enlace();
+    try {
+      const antes = localStorage.getItem('version');
+      if (f.lista && antes !== VERSION_APP) { localStorage.setItem('version', VERSION_APP); if (antes) mesa.avisar(`Cronista se actualizó a la versión ${VERSION_APP}`); }
+    } catch { /* sin almacenamiento: no hay aviso y nada más */ }
     const r = () => { enlace(); setRuta(deRuta()); scrollTo(0, 0); };
     const i = (e: Event) => { e.preventDefault(); setInstalable(e as Instalable); };
     const w = (e: Event) => setVersion((e as CustomEvent<ServiceWorker>).detail);
