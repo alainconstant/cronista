@@ -122,8 +122,8 @@ export function FichaEntidad({ id, abrir, cerrar }: { id: string; abrir: (id: st
             <span className="acciones"><button className="quieto" onClick={() => setEdita(k)}>Editar</button><button className="quieto" onClick={() => setHistoria(k)}>Versiones</button></span></>}</dd></div>))}
       </dl>
       {edita?.startsWith('+') && edita.length > 1 && <div className="nuevo-campo"><h3>{ESQUEMA[edita.slice(1)]!.titulo}</h3><EditorTecnica campo={edita.slice(1)} inicial={undefined} guardar={(v) => guardar(edita.slice(1), v)} cancelar={() => setEdita(null)} /></div>}
-      {!['personaje', 'recurso', 'objeto', 'atributo', 'habilidad', 'evidencia', 'fuente', 'ejecución', 'opción'].includes(texto(e.campos.tipo)) && <div className="botones">
-        {Array.isArray(e.campos.ejecucion) && e.campos.ejecucion.length > 0 && <button className="principal" onClick={() => setUsa('')}>Preparar</button>}
+      {!['personaje', 'recurso', 'objeto', 'atributo', 'habilidad', 'evidencia', 'fuente', 'ejecución', 'prueba', 'proyecto', 'migración', 'opción'].includes(texto(e.campos.tipo)) && <div className="botones">
+        {Array.isArray(e.campos.ejecucion) && e.campos.ejecucion.length > 0 && !e.campos.proyectos && !e.campos.uso_en_pruebas && <button className="principal" onClick={() => setUsa('')}>Preparar</button>}
         <select aria-label="Agregar a la técnica" value="" onChange={(x) => setEdita(`+${x.target.value}`)}><option value="">{Array.isArray(e.campos.ejecucion) ? 'Completar la técnica' : 'Convertir en técnica ejecutable'}</option>{Object.entries(ESQUEMA).filter(([k]) => e.campos[k] === undefined).map(([k, b]) => <option key={k} value={k}>{b.titulo}</option>)}</select></div>}
       {usa === '' && <HojaTecnica id={id} modalidad={modalidades(e)[0]!.id} cerrar={() => setUsa(null)} resolver={setUsa} />}{usa && <HojaResolver id={usa} cerrar={() => setUsa(null)} />}
       {edita === '+' ? <div className="nuevo-campo"><Campo rotulo="Nombre del dato"><input value={nuevo} onChange={(x) => setNuevo(x.target.value)} placeholder="Por ejemplo, coste inicial u" /></Campo>

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Dec } from '../src/nucleo/decimal.ts';
-import { aplican, balances, biblioteca, cambiarEstado, inicial, inversa, planTiempo, resolverCompuesta, resolverTecnica } from '../src/nucleo/ejecucion.ts';
+import { aplican, biblioteca, cambiarEstado, inicial, inversa, resolverCompuesta, resolverTecnica } from '../src/nucleo/ejecucion.ts';
 import { ESQUEMA, esquemaJSON, validarTecnica } from '../src/nucleo/esquema.ts';
 import { comprobar, evaluar } from '../src/nucleo/formula.ts';
+import { avanzar, balances } from '../src/nucleo/tiempo.ts';
 import { EJEMPLO, guia } from '../src/nucleo/guia.ts';
 import { aplicarPlan, preparar } from '../src/nucleo/paquete.ts';
 import { calcular, op, type Estado } from '../src/nucleo/registro.ts';
@@ -122,9 +123,9 @@ test('sostenidas: balance, autonomía y tiempo; lo desconocido se muestra y no s
   assert.equal(s.entidades.get('ef')!.campos.activo, true);
   const b = balances(s)[0]!;
   assert.deepEqual([b.consume.toString(), b.neto!.toString(), Math.round(b.autonomia!.num())], ['48', '-28', 36]);
-  assert.deepEqual(planTiempo(s, Dec.de(60)).map((l) => l.delta!.toString()), ['20', '-48']);
+  assert.deepEqual(avanzar(s, Dec.de(60)).lineas.map((l) => l.delta!.toString()), ['20', '-48']);
   s = con(s, ...cambiarEstado(s, s.entidades.get('t')!, 'n'));
-  assert.equal(planTiempo(s, Dec.de(60))[1]!.delta, null);
+  assert.equal(avanzar(s, Dec.de(60)).lineas[1]!.delta, null);
   s = con(s, ...cambiarEstado(s, s.entidades.get('t')!, 'inactiva'));
   assert.equal(s.entidades.get('ef')!.campos.activo, false);
 });

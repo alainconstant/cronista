@@ -1,5 +1,7 @@
 import { Dec } from './decimal.ts';
 import { activas, deTipo, nombreDe, num, texto, type Estado } from './registro.ts';
+import { cargaProyectos, gestores, proyectosDe } from './proyectos.ts';
+import { disponible, porLiquidar, protegidaDe, recargaDe, sostenidas } from './tiempo.ts';
 import { conSigno, desglose, maximoDe } from './reglas.ts';
 import type { Evento, Valor } from './tipos.ts';
 
@@ -36,8 +38,10 @@ export function paraElDM(s: Estado, partes: Seccion[]): string {
       t(SECCIONES.recursos);
       for (const r of deTipo(s, 'recurso')) {
         const v = s.saldos.get(r.id)?.valor, m = maximoDe(s, r.id);
-        o.push(`- ${texto(r.campos.nombre)}: ${v ? v.ver() : 'desconocido'}${m === null ? '' : ` / ${m}`}${r.campos.unidad ? ` ${texto(r.campos.unidad)}` : ''}`);
+        o.push(`- ${texto(r.campos.nombre)}: ${v ? v.ver() : 'desconocido'}${m === null ? '' : ` / ${m}`}${r.campos.unidad ? ` ${texto(r.campos.unidad)}` : ''}${protegidaDe(s, r.id).cmp(Dec.cero) > 0 ? `, ${disponible(s, r.id)?.ver() ?? '?'} disponibles y ${protegidaDe(s, r.id).ver()} protegidas incluidas` : ''}${r.campos.provisional === true ? ', PROVISIONAL' : ''}${recargaDe(s, r.id)?.resta ? `, recarga en curso: faltan ${recargaDe(s, r.id)!.resta} s` : ''}`);
       }
+      for (const x of sostenidas(s)) o.push(`- En curso: ${texto(x.entidad.campos.nombre)}, ${x.detalle.toLowerCase()}, ${x.porMinuto ? `${x.porMinuto.ver()} u/min` : 'tarifa sin confirmar'}`);
+      for (const e of porLiquidar(s)) o.push(`- Sin liquidar: ${texto(e.campos.nombre)}`);
     } else if (x === 'numeros') {
       t(SECCIONES.numeros);
       for (const a of deTipo(s, 'atributo')) o.push(`- ${texto(a.campos.nombre)} ${verValor(a.campos.valor)}, salvación ${total(s, `ts.${texto(a.campos.nombre)}`)}`);
@@ -61,10 +65,11 @@ export function paraElDM(s: Estado, partes: Seccion[]): string {
       for (const e of deTipo(s, 'objeto')) o.push(`- ${texto(e.campos.nombre)}${e.campos.cantidad === undefined ? '' : ` × ${verValor(e.campos.cantidad)}`}: ${texto(e.campos.situacion) || 'sin ubicar'}${e.campos.sintonia === true ? ', sintonizado' : ''}`);
     } else if (x === 'investigacion') {
       t(SECCIONES.investigacion);
+      for (const g of gestores(s)) { o.push(`- ${texto(g.campos.nombre)}: ${cargaProyectos(s, g).activos} activos`); for (const q of proyectosDe(s, g.id)) o.push(`  - ${texto(q.campos.nombre)}, ${texto(q.campos.situacion)}${q.campos.revision === true ? ', pide revisión' : ''}${q.campos.progreso ? `: ${texto(q.campos.progreso)}` : ''}`); }
       for (const e of deTipo(s, 'investigación', 'pendiente').filter((q) => q.campos.resuelto !== true)) o.push(`- ${texto(e.campos.nombre)}${e.campos.texto ? `: ${texto(e.campos.texto)}` : ''}${e.campos.modificador != null ? `, modificador ${conSigno(num(e.campos.modificador))}` : ''}`);
     } else if (x === 'tiradas') {
       t(SECCIONES.tiradas);
-      for (const e of deTipo(s, 'tirada').slice(-6)) o.push(`- ${texto(e.campos.nombre)}: ${verValor(e.campos.resultado ?? e.campos.total_calculado)}${e.campos.resultado_dm ? ` (${texto(e.campos.resultado_dm)})` : ''}`);
+      for (const e of [...deTipo(s, 'tirada'), ...deTipo(s, 'prueba').filter((q) => q.campos.situacion === 'resuelta')].slice(-6)) o.push(`- ${texto(e.campos.nombre)}: ${e.campos.cd !== undefined ? `${verValor(e.campos.total)} contra CD ${verValor(e.campos.cd)}` : ''}${e.campos.cd !== undefined ? '' : verValor(e.campos.resultado ?? e.campos.total_calculado)}${e.campos.resultado_dm ? ` (${texto(e.campos.resultado_dm)})` : ''}`);
     } else {
       t(SECCIONES.cambios);
       for (const e of s.eventos.filter((q) => !s.anulados.has(q.id) && !q.id.startsWith('i:') && q.op.t !== 'anular').slice(-15)) o.push(`- ${describir(s, e)}`);

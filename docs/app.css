@@ -97,6 +97,14 @@ input[type=range]{min-height:44px;padding:0;border:0;background:none;accent-colo
 .sostenidas,.por-resolver{margin-bottom:1.75rem}.activas li{display:grid;grid-template-columns:1fr minmax(0,11rem);gap:.15rem .75rem;align-items:center;padding:.5rem 0;border-top:1px solid var(--linea)}.activas small{grid-column:1/-1}.sostenidas output small{display:block}.sostenidas output{text-align:right}
 .tecnica>button{justify-self:start}.tecnica .campo>small{font-size:.75rem}.entidad>.botones select{width:auto;max-width:100%}
 
+/* ámbitos y laboratorio */
+dialog summary,dialog p{overflow-wrap:anywhere}
+.previa li,.previa label,.previa label>span{min-width:0}.previa{overflow-wrap:anywhere}
+.ambitos{display:grid;grid-template-columns:repeat(3,1fr);margin:1rem 0 .25rem;border:1px solid var(--linea)}.ambitos button{border:0;background:none;color:var(--niebla)}.ambitos [aria-pressed=true]{background:var(--alza);color:var(--oro)}
+.laboratorio .bloque{margin:1.25rem 0}.laboratorio header{display:flex;align-items:center;gap:.75rem}.laboratorio header h3{flex:1;margin:0}.laboratorio em{font-style:normal;color:var(--niebla)}
+.proyectos li{padding:.75rem 0;border-top:1px solid var(--linea)}.proyectos li>div:first-child{display:grid;grid-template-columns:1fr minmax(0,9rem);gap:.75rem;align-items:center}.proyectos small{display:block}.proyectos .fuera b{color:var(--niebla)}
+.activas span{text-align:right;color:var(--niebla)}
+
 /* hojas */
 dialog.hoja{text-align:left;width:100%;max-width:560px;max-height:min(90dvh,860px);margin:auto auto 0;padding:0;color:inherit;background:var(--tinta);border:1px solid var(--linea);border-bottom:0;border-radius:10px 10px 0 0;overflow:auto;overscroll-behavior:contain}
 dialog.ancha{max-width:860px}dialog::backdrop{background:#060a13b8}

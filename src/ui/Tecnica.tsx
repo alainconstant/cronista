@@ -1,20 +1,20 @@
 import { useMemo, useState } from 'react';
 import { escribirFormula, leerFormula, tirar } from '../nucleo/dados.ts';
 import { Dec } from '../nucleo/decimal.ts';
-import { aplican, balances, biblioteca, cambiarEstado, esTecnica, inicial, inversa, limites, lista, modalidades, objetivosDe, planTiempo, resolverCompuesta, sostenidas, textos, type Certeza, type Parte, type ResComponente, type Resultado, type Seleccion } from '../nucleo/ejecucion.ts';
+import { aplican, biblioteca, cambiarEstado, esTecnica, inicial, inversa, limites, lista, modalidades, objetivosDe, resolverCompuesta, textos, type Certeza, type Parte, type ResComponente, type Resultado, type Seleccion } from '../nucleo/ejecucion.ts';
+import { aplicarAvance, avanzar, balances, disponible, nombreReserva, reservaDe, reservas as gastables, saldoDe as saldo, sostenidas, tasaDe } from '../nucleo/tiempo.ts';
 import { rotulo, verValor } from '../nucleo/exportar.ts';
 import { activas, campo, deTipo, nombreDe, op, texto, type Entidad, type Estado } from '../nucleo/registro.ts';
 import { conSigno } from '../nucleo/reglas.ts';
 import type { Op, Valor } from '../nucleo/tipos.ts';
 import { Campo, copiar, Hoja } from './comunes.tsx';
-import { ECONOMIA, energias, impedimento, marcar } from './Juego.tsx';
+import { ECONOMIA, impedimento, marcar } from './Juego.tsx';
 import { mesa, useMesa } from './mesa.ts';
 
 export const Sello = ({ de }: { de: Certeza | 'experimental' }) => <em className={`sello ${de}`}>{de}</em>;
 const mayus = (t: string) => t && t[0]!.toUpperCase() + t.slice(1);
 const n1 = (x: number) => x.toLocaleString('es-AR', { maximumFractionDigits: 2 });
-const gastables = (s: Estado) => energias(s).filter((e) => e.campos.protegida !== true);
-const saldo = (s: Estado, r: string) => s.saldos.get(r)?.valor ?? null;
+const porMin = (x: Record<string, Valor>) => { const t = tasaDe(x); return t ? `${t.ver()} u/min` : 'consumo sin confirmar'; };
 
 function Componente({ c, sel, poner }: { c: ResComponente; sel: Seleccion; poner: (s: Seleccion) => void }) {
   return (
@@ -128,8 +128,8 @@ export function HojaTecnica({ id, modalidad, cerrar, resolver }: { id: string; m
   const compuesta = leerPartes(e.campos.partes).filter((p) => s.entidades.has(p.id));
   const [partes, setPartes] = useState<Parte[]>(() => (compuesta.length ? compuesta : [{ id, seleccion: inicial(e, modalidad) }]));
   const reservas = gastables(s);
-  const propia = reservas.find((r) => texto(r.campos.perspectiva) === texto(e.campos.perspectiva));
-  const [reserva, setReserva] = useState(texto(e.campos.paga) || texto(e.campos.reserva) || propia?.id || '');
+  const propia = reservas.length === 1 ? reservas[0] : reservas.find((r) => texto(r.campos.perspectiva) === texto(e.campos.perspectiva));
+  const [reserva, setReserva] = useState(() => { const d = reservaDe(s, texto(e.campos.paga) || texto(e.campos.reserva)); return reservas.some((r) => r.id === d) ? d : propia?.id ?? ''; });
   const [suma, setSuma] = useState('');
   const est = partes.some((p) => p.id === id) ? lista(e.campos.estados) : [];
   const previo = texto(e.campos.estado_activo);
@@ -141,7 +141,7 @@ export function HojaTecnica({ id, modalidad, cerrar, resolver }: { id: string; m
   const no = mod ? impedimento(s, e, mod) : null;
   // '' = todavía no eligió; 'no' = decidió no cobrar
   const paga = reserva === 'no' ? '' : reserva;
-  const disp = paga ? saldo(s, paga) : null;
+  const disp = paga ? disponible(s, paga) : null;
   const cobra = !!paga && !!c.total && c.total.cmp(Dec.cero) > 0;
   const resta = disp && c.total ? disp.menos(c.total) : null;
   const sinElegir = !reserva && !!c.total && c.total.cmp(Dec.cero) > 0;
@@ -164,7 +164,7 @@ export function HojaTecnica({ id, modalidad, cerrar, resolver }: { id: string; m
       if (est.length) ops.push(...cambiarEstado(x, e, queda));
       if (est.length && paga && texto(e.campos.paga) !== paga) ops.push(op.fijar(x, id, 'paga', paga));
       ops.push(op.crear(rid, 'ejecución', nombres, {
-        partes: comoValor(partes), reserva: paga || null, coste_u: c.total ? c.total.num() : null, cobrado: cobra, experimental: experimental || pend, resuelta: !c.partes.some((r) => r.componentes.length), detalle: resumen,
+        partes: comoValor(partes), reserva: paga || null, coste_u: c.total ? c.total.num() : null, cobrado: cobra, ...(c.total ? {} : { liquidacion: 'pendiente' }), experimental: experimental || pend, resuelta: !c.partes.some((r) => r.componentes.length), detalle: resumen,
         dia: campo(x, deTipo(x, 'personaje')[0]?.id ?? '', 'dia') ?? null, ronda: campo(x, 'combate', 'ronda') ?? null,
       }));
       return ops;
@@ -184,18 +184,18 @@ export function HojaTecnica({ id, modalidad, cerrar, resolver }: { id: string; m
       {no && <p className="nota">{no}. Podés configurarla igual.</p>}
       {guardadas.length > 0 && <div className="fichas">{guardadas.map((g) => <button key={g.id} onClick={() => setPartes(leerPartes(g.campos.partes))}>{texto(g.campos.nombre)}</button>)}</div>}
       {partes.map((p, i) => { const r = c.partes[i]; return r && <EditorParte key={p.id} r={r} sel={p.seleccion} poner={(x) => poner(i, x)} quitar={varias ? () => setPartes(partes.filter((_, j) => j !== i)) : undefined} />; })}
-      {est.length > 0 && <Campo rotulo="Después queda"><select value={queda} onChange={(x) => setQueda(x.target.value)}><option value="inactiva">Inactiva</option>{est.map((x) => <option key={texto(x.id)} value={texto(x.id)}>{texto(x.nombre)}: {typeof x.coste_u_s === 'number' ? `${n1(x.coste_u_s)} u/s` : 'consumo sin confirmar'}</option>)}</select></Campo>}
+      {est.length > 0 && <Campo rotulo="Después queda"><select value={queda} onChange={(x) => setQueda(x.target.value)}><option value="inactiva">Inactiva</option>{est.map((x) => <option key={texto(x.id)} value={texto(x.id)}>{texto(x.nombre)}: {porMin(x)}</option>)}</select></Campo>}
       {candidatas.length > 0 && <Campo rotulo="Combinar con"><span className="junto"><select value={suma} onChange={(x) => setSuma(x.target.value)}><option value="">Elegí otra técnica</option>{candidatas.map((x) => <option key={x.id} value={x.id}>{texto(x.campos.nombre)}{x.campos.perspectiva ? ` (${texto(x.campos.perspectiva)})` : ''}</option>)}</select><button disabled={!suma} onClick={() => { setPartes([...partes, { id: suma, seleccion: inicial(s.entidades.get(suma)!) }]); setSuma(''); }}>Sumar</button></span></Campo>}
       {c.impide.map((x) => <p key={x} className="nota">{x}.</p>)}
       {experimental && <div className="nota"><Sello de="experimental" /> {c.experimental.join('. ')}.</div>}
       <div className="cierre">
-        <Campo rotulo="Paga"><select value={reserva} onChange={(x) => setReserva(x.target.value)}><option value="">Elegí qué reserva paga</option><option value="no">No cobrar ahora</option>{reservas.map((r) => <option key={r.id} value={r.id}>{texto(r.campos.nombre)}: {saldo(s, r.id)?.ver() ?? 'desconocido'} u</option>)}</select></Campo>
+        <Campo rotulo="Paga"><select value={reserva} onChange={(x) => setReserva(x.target.value)}><option value="">Elegí qué reserva paga</option><option value="no">No cobrar ahora</option>{reservas.map((r) => <option key={r.id} value={r.id}>{texto(r.campos.nombre)}: {disponible(s, r.id)?.ver() ?? 'desconocido'} u</option>)}</select></Campo>
         <dl><div><dt>Coste total</dt><dd>{c.total ? `${c.total.ver()} u` : 'Pendiente'}</dd></div><div><dt>Te queda</dt><dd>{resta ? `${resta.ver()} u` : '—'}</dd></div></dl>
         {c.usa.length > 0 && <p>Usa {c.usa.map((u) => `${u.cantidad ?? 1} de ${nombreDe(s, u.recurso)}`).join(' y ')}.</p>}
         {varias && <p className="ayuda">Economía: {c.momentos.join(', ')}.</p>}
-        {!c.total && <p className="nota">Falta confirmar el coste. Se registra como pendiente y no se descuenta energía.</p>}
-        {falta && <p className="nota">Esa reserva no alcanza.</p>}{sinRecurso && <p className="nota">No te queda {nombreDe(s, sinRecurso.recurso)}.</p>}
-        <div className="botones"><button className="principal" disabled={falta || sinElegir || !!sinRecurso || c.impide.length > 0} onClick={() => void ejecutar()}>Ejecutar</button><button onClick={cerrar}>Cancelar</button>
+        {!c.total && <p className="nota">No hay precio confirmado. Si seguís, queda en Por liquidar y no se descuenta nada hasta que cargues el importe.</p>}
+        {falta && <p className="nota">La energía disponible no alcanza.</p>}{sinRecurso && <p className="nota">No te queda {nombreDe(s, sinRecurso.recurso)}.</p>}
+        <div className="botones"><button className="principal" disabled={falta || sinElegir || !!sinRecurso || c.impide.length > 0} onClick={() => void ejecutar()}>{c.total ? 'Ejecutar' : 'Registrar sin cobrar'}</button><button onClick={cerrar}>Cancelar</button>
           <button onClick={() => setNombre(nombre === null ? nombres : null)}>Guardar configuración</button>
           {(experimental || pend) && <button onClick={() => void copiar(`Pido adjudicación para esta ejecución:\n${resumen}\n${c.experimental.length ? `Es experimental porque: ${c.experimental.join('; ')}.\n` : ''}Necesito: dados o efecto de cada componente, coste en unidades, CD o ataque si corresponde y qué pasa con lo que no esté cubierto.`, 'El pedido para el DM quedó')}>Pedir adjudicación</button>}</div>
         {nombre !== null && <Campo rotulo="Nombre"><span className="junto"><input autoFocus value={nombre} onChange={(x) => setNombre(x.target.value)} /><button disabled={!nombre.trim()} onClick={guardar}>Guardar</button></span></Campo>}
@@ -203,6 +203,8 @@ export function HojaTecnica({ id, modalidad, cerrar, resolver }: { id: string; m
     </Hoja>
   );
 }
+
+const ESPERAS = (s: Estado) => [...new Set(deTipo(s, 'recurso').map((r) => r.campos.recarga_resta_s).filter((x): x is number => typeof x === 'number'))];
 
 /** Qué pasó en la mesa: impactos, convergencias y daño por naturaleza. */
 export function HojaResolver({ id, cerrar }: { id: string; cerrar: () => void }) {
@@ -261,15 +263,16 @@ export function PorResolver({ abrir }: { abrir: (h: string) => void }) {
 export function Sostenidas({ abrir }: { abrir: (h: string) => void }) {
   const { estado: s } = useMesa();
   const ss = sostenidas(s), bs = balances(s);
+  const est = ss.filter((x) => x.clase === 'estado'), pro = ss.filter((x) => x.clase === 'proyectos');
   const quien = bs.filter((b) => b.genera || ss.some((x) => x.reserva === b.reserva.id));
   if (!quien.length && !ss.length) return null;
   return (
     <section className="sostenidas">
       <header><h2>Energía en curso</h2><button onClick={() => abrir('tiempo')}>Avanzar tiempo</button></header>
       <ul className="movimientos">{quien.map((b) => <li key={b.reserva.id}><span>{texto(b.reserva.campos.nombre)}<small>Genera {b.genera?.ver() ?? '¿?'}, consume {b.consume.ver()} u/min{b.desconocidos ? `, más ${b.desconocidos} sin confirmar` : ''}</small></span><output>{b.neto ? `${b.neto.cmp(Dec.cero) >= 0 ? '+' : ''}${b.neto.ver()} u/min` : '¿?'}{b.autonomia && <small>alcanza {n1(Math.floor(b.autonomia.num()))} min</small>}</output></li>)}</ul>
-      {ss.length > 0 && <ul className="activas">{ss.map((x) => <li key={x.entidad.id}><button className="enlace" onClick={() => abrir(`tecnica:${x.entidad.id}:${modalidades(x.entidad)[0]?.id ?? ''}`)}>{texto(x.entidad.campos.nombre)}</button>
+      {ss.length > 0 && <ul className="activas">{pro.map((x) => <li key={x.clave}><button className="enlace" onClick={() => abrir(`proyectos:${x.entidad.id}`)}>{texto(x.entidad.campos.nombre)}</button><span>{x.detalle}</span><small>{x.porMinuto ? `${x.porMinuto.ver()} u/min en total` : 'Tarifa sin confirmar: no se cobra'}</small></li>)}{est.map((x) => <li key={x.entidad.id}>{modalidades(x.entidad).length ? <button className="enlace" onClick={() => abrir(`tecnica:${x.entidad.id}:${modalidades(x.entidad)[0]!.id}`)}>{texto(x.entidad.campos.nombre)}</button> : <b>{texto(x.entidad.campos.nombre)}</b>}
         <select aria-label={`Estado de ${texto(x.entidad.campos.nombre)}`} value={texto(x.entidad.campos.estado_activo)} onChange={(v) => void mesa.hacer(`${texto(x.entidad.campos.nombre)}: ${v.target.selectedOptions[0]!.textContent}`, (y) => cambiarEstado(y, x.entidad, v.target.value))}><option value="inactiva">Inactiva</option>{lista(x.entidad.campos.estados).map((o) => <option key={texto(o.id)} value={texto(o.id)}>{texto(o.nombre)}</option>)}</select>
-        <small>{x.coste ? `${x.coste.ver()} u/s` : 'consumo sin confirmar'}{x.reserva ? ` de ${nombreDe(s, x.reserva)}` : ', sin reserva asignada'}</small></li>)}</ul>}
+        <small>{x.porMinuto ? `${x.porMinuto.ver()} u/min` : 'Consumo sin confirmar'}{x.reserva ? ` de ${nombreDe(s, x.reserva)}` : ', sin reserva asignada'}{x.entidad.campos.estado_por_confirmar === true && <>. Es el último estado conocido. <button className="enlace" onClick={() => void mesa.hacer(`${texto(x.entidad.campos.nombre)}: sigue en ${x.detalle.toLowerCase()}`, (y) => cambiarEstado(y, x.entidad, texto(x.entidad.campos.estado_activo)))}>Sigue igual</button></>}</small></li>)}</ul>}
     </section>
   );
 }
@@ -279,21 +282,19 @@ export function HojaTiempo({ cerrar }: { cerrar: () => void }) {
   const [fuera, setFuera] = useState<string[]>([]);
   const n = Dec.leer(t);
   const seg = n && n.cmp(Dec.cero) > 0 ? n.por(Dec.de(u)) : null;
-  const ls = seg ? planTiempo(s, seg) : [];
-  const van = ls.filter((l) => l.delta && !fuera.includes(l.clave));
-  const neto = new Map<string, Dec>();
-  van.forEach((l) => neto.set(l.reserva, (neto.get(l.reserva) ?? Dec.cero).mas(l.delta!)));
+  const a = seg ? avanzar(s, seg, fuera) : null, ls = a?.lineas ?? [];
   const rapido = (x: string, un: string) => { setT(x); setU(un); };
   return (
     <Hoja titulo="Avanzar tiempo" cerrar={cerrar}>
       <p className="ayuda">El tiempo de campaña solo corre cuando lo avanzás vos.</p>
-      <div className="fichas"><button onClick={() => rapido('6', '1')}>1 ronda</button><button onClick={() => rapido('1', '60')}>1 minuto</button><button onClick={() => rapido('10', '60')}>10 minutos</button><button onClick={() => rapido('1', '3600')}>1 hora</button></div>
+      <div className="fichas"><button onClick={() => rapido('6', '1')}>1 ronda</button>{ESPERAS(s).map((x) => <button key={x} onClick={() => rapido(String(x), '1')}>{x} s de recarga</button>)}<button onClick={() => rapido('1', '60')}>1 minuto</button><button onClick={() => rapido('10', '60')}>10 minutos</button><button onClick={() => rapido('1', '3600')}>1 hora</button></div>
       <Campo rotulo="Cuánto"><span className="junto"><input inputMode="decimal" className="cifra" value={t} onChange={(x) => setT(x.target.value)} /><select aria-label="Unidad de tiempo" value={u} onChange={(x) => setU(x.target.value)}><option value="1">segundos</option><option value="60">minutos</option><option value="3600">horas</option><option value="86400">jornadas</option></select></span></Campo>
-      <ul className="partes">{ls.map((l) => <li key={l.clave}><label><input type="checkbox" disabled={!l.delta} checked={!!l.delta && !fuera.includes(l.clave)} onChange={(x) => setFuera(x.target.checked ? fuera.filter((y) => y !== l.clave) : [...fuera, l.clave])} /><span><b>{l.concepto}</b><small>{l.reserva ? nombreDe(s, l.reserva) : 'Sin reserva asignada'}{l.delta ? '' : '. Consumo sin confirmar: no se cobra'}</small></span><output>{l.delta ? `${l.delta.cmp(Dec.cero) >= 0 ? '+' : ''}${l.delta.ver()}` : '¿?'}</output></label></li>)}</ul>
-      {[...neto].map(([r, d]) => <p key={r}><b>{nombreDe(s, r)}</b>: {saldo(s, r)?.ver() ?? '¿?'} a {saldo(s, r)?.mas(d).ver() ?? '¿?'} u</p>)}
-      {[...neto].some(([r, d]) => { const x = saldo(s, r); return x && x.mas(d).cmp(Dec.cero) < 0; }) && <p className="nota">Una reserva quedaría en negativo. Revisá qué estaba activo todo ese tiempo.</p>}
-      <div className="botones"><button className="principal" disabled={!seg || !van.length} onClick={() => {
-        void mesa.hacer(`Pasan ${t} ${{ 1: 'segundos', 60: 'minutos', 3600: 'horas', 86400: 'jornadas' }[Number(u)]}`, (x) => [...van.map((l) => op.mover(x, l.reserva, l.delta!)), ...(x.entidades.has('combate') ? [op.fijar(x, 'combate', 'tiempo_s', Number(campo(x, 'combate', 'tiempo_s') ?? 0) + seg!.num())] : [])]);
+      <ul className="partes">{ls.map((l) => <li key={l.clave}><label><input type="checkbox" disabled={!l.delta} checked={!!l.delta && !fuera.includes(l.clave)} onChange={(x) => setFuera(x.target.checked ? fuera.filter((y) => y !== l.clave) : [...fuera, l.clave])} /><span><b>{l.concepto}</b><small>{nombreReserva(s, l.reserva)}{l.delta ? '' : l.reserva ? '. Consumo sin confirmar: no se cobra' : '. No se cobra'}</small></span><output>{l.delta ? `${l.delta.cmp(Dec.cero) >= 0 ? '+' : ''}${l.delta.ver()}` : '¿?'}</output></label></li>)}</ul>
+      {a?.reservas.map((r) => <p key={r.id}><b>{nombreDe(s, r.id)}</b>: {r.antes.ver()} a {r.despues.ver()} u{r.excedente.cmp(Dec.cero) > 0 && <small className="ayuda"> Llega al máximo: {r.excedente.ver()} u no se acumulan.</small>}</p>)}
+      {a?.recargas.map((r) => <p key={r.id}><b>{nombreDe(s, r.id)}</b>: {r.vuelve ? 'recupera su carga' : `le faltan ${r.resta} s`}</p>)}
+      {a?.frena && <p className="nota">{a.frena.cmp(Dec.cero) > 0 ? `A los ${a.frena.ver()} s se llega a la energía protegida.` : 'Ya no queda energía disponible.'} Frená algún gasto o consultá al DM antes de seguir. {a.frena.cmp(Dec.de(1)) >= 0 && <button className="enlace" onClick={() => rapido(String(Math.floor(a.frena!.num())), '1')}>Avanzar solo hasta ahí</button>}</p>}
+      <div className="botones"><button className="principal" disabled={!a || !!a.frena} onClick={() => {
+        void mesa.hacer(`Pasan ${t} ${{ 1: 'segundos', 60: 'minutos', 3600: 'horas', 86400: 'jornadas' }[Number(u)]}`, (x) => aplicarAvance(x, avanzar(x, seg!, fuera), fuera));
         cerrar();
       }}>Avanzar</button></div>
     </Hoja>

@@ -40,7 +40,7 @@ function Entrada({ k, d, t, poner, s }: { k: string; d: Dato; t: string; poner: 
   return <Campo rotulo={nombre} ayuda={d.clase === 'lista' ? `Separados por comas. ${ayuda}` : ayuda}><input list={d.opciones ? `op_${k}` : undefined} value={t} onChange={(e) => poner(e.target.value)} />{d.opciones && <datalist id={`op_${k}`}>{d.opciones.map((o) => <option key={o} value={o} />)}</datalist>}</Campo>;
 }
 type Borrador = Record<string, string>;
-const PRIMEROS = new Set(['nombre', 'momento', 'dados', 'naturaleza', 'concepto', 'u', 'potencia', 'coste_u', 'componentes', 'propiedad', 'modelo', 'cada', 'suma', 'coste_u_s', 'clase', 'porcentaje', 'conceptos', 'aplica_a', 'estado', 'unidad', 'base', 'maxima_validada', 'unidades', 'umbrales', 'pasos', 'referencia', 'expresion']);
+const PRIMEROS = new Set(['nombre', 'momento', 'dados', 'naturaleza', 'concepto', 'u', 'potencia', 'coste_u', 'componentes', 'propiedad', 'modelo', 'cada', 'suma', 'coste_u_s', 'coste_u_min', 'plazas', 'coste_total_u_min', 'suspendido_u_min', 'clase', 'porcentaje', 'conceptos', 'aplica_a', 'estado', 'unidad', 'base', 'maxima_validada', 'unidades', 'umbrales', 'pasos', 'referencia', 'expresion']);
 
 export function EditorTecnica({ campo, inicial, guardar, cancelar }: { campo: string; inicial: Valor | undefined; guardar: (v: Valor) => void; cancelar: () => void }) {
   const { estado: s } = useMesa();

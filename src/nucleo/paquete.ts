@@ -9,22 +9,27 @@ import type { Campos, Documento, Evento, Op, Valor } from './tipos.ts';
 
 export type Cambio =
   | { op: 'crear'; id: string; tipo: string; nombre: string; campos?: Campos; motivo?: string; fuente?: string }
-  | { op: 'fijar'; id: string; campo: string; valor: Valor; motivo?: string; fuente?: string }
+  | { op: 'fijar'; id: string; campo: string; valor: Valor; /** valor que se espera encontrar; si hay otro, no se pisa */ antes?: Valor; motivo?: string; fuente?: string }
   | { op: 'lectura'; recurso: string; valor: string | number | null; motivo?: string; fuente?: string }
   | { op: 'mover'; recurso: string; delta: string | number; motivo?: string; fuente?: string; ref?: string };
-export interface Paquete { formato: 'cronista/cambios'; version: 1; id?: string; titulo: string; fuente?: string; cambios: Cambio[] }
+export interface Paquete { formato: 'cronista/cambios'; version: 1; id?: string; titulo: string; fuente?: string; cambios: Cambio[];
+  /** identifica una migración: se aplica una sola vez por personaje */ clave?: string;
+  /** motivo por el que no se marca sola */ confirmar?: string;
+  /** entra completa o no entra */ conjunto?: boolean;
+  /** ante una ficha que ya existe y difiere, queda la local */ si_difiere?: 'conservar';
+}
 export interface Inicio {
   formato: 'cronista/inicio'; version: 1; nombre: string;
   documentos: { nombre: string; tipo: string; texto: string }[];
   pasos: ({ documento: string } | { paquete: Paquete })[];
 }
 
-export type Situacion = 'nuevo' | 'cambia' | 'igual' | 'ya incorporado' | 'posible duplicado' | 'no se puede';
+export type Situacion = 'nuevo' | 'cambia' | 'igual' | 'ya incorporado' | 'posible duplicado' | 'difiere' | 'no se puede';
 export interface Renglon {
   clave: string; situacion: Situacion; titulo: string; antes?: string; despues?: string; motivo?: string;
   elegido: boolean; id: string; cambio: Cambio;
 }
-export interface Paso { titulo: string; fuente?: string; renglones: Renglon[] }
+export interface Paso { titulo: string; fuente?: string; renglones: Renglon[]; confirmar?: string; conjunto?: boolean; aplicada?: boolean }
 export interface Plan { nombre: string; documentos: Omit<Documento, 'cr' | 'guardado'>[]; pasos: Paso[]; avisos: string[] }
 
 const limpiar = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
@@ -65,7 +70,7 @@ export function planificar(s: Estado, p: Paquete): Renglon[] {
   const creadas = new Set(p.cambios.flatMap((c) => (c.op === 'crear' ? [c.id] : [])));
   const salida: Renglon[] = [];
   const agregar = (cambio: Cambio, r: Partial<Renglon> & { situacion: Situacion; titulo: string }) => {
-    const { motivo, fuente, ...resto } = cambio as Cambio & { ref?: string };
+    const { motivo, fuente, antes: _, ...resto } = cambio as Cambio & { ref?: string; antes?: Valor };
     // un movimiento con referencia se reconoce por ella; si no, por su contenido y su orden de aparición
     const base = cambio.op === 'mover' ? (cambio.ref ? { op: 'mover', recurso: cambio.recurso, ref: cambio.ref } : { ...resto, motivo }) : resto;
     const h = huella(base);
@@ -73,7 +78,8 @@ export function planificar(s: Estado, p: Paquete): Renglon[] {
     veces.set(h, n);
     const id = `i:${n > 1 ? huella([h, n]) : h}`;
     let { situacion } = r;
-    if (s.porId.has(id) && situacion !== 'igual') situacion = 'ya incorporado';
+    // lo que se deshizo se puede volver a traer; lo vigente no se repite
+    if (s.porId.has(id) && !(p.clave && s.anulados.has(id)) && situacion !== 'igual') situacion = 'ya incorporado';
     salida.push({ clave: `${salida.length}`, id, cambio, motivo: motivo ?? undefined, ...r, situacion, elegido: situacion === 'nuevo' || situacion === 'cambia' });
   };
   for (const c0 of p.cambios) {
@@ -90,7 +96,7 @@ export function planificar(s: Estado, p: Paquete): Renglon[] {
       const campos: Campos = { nombre: c0.nombre, tipo: c0.tipo, ...(c0.campos ?? {}) };
       const distintos = Object.entries(campos).filter(([k, v]) => canonico(campo(s, c0.id, k)) !== canonico(v) || campo(s, c0.id, k) === undefined);
       if (!distintos.length) agregar(c0, { situacion: 'igual', titulo: c0.nombre });
-      for (const [k, v] of distintos) { const mal = campo(s, c0.id, 'ejecucion') || c0.campos?.ejecucion || esBloque(k, v) ? validarCampo(k, v) : []; if (mal.length) { agregar({ op: 'fijar', id: c0.id, campo: k, valor: v }, { situacion: 'no se puede', titulo: `${nombreDe(s, c0.id)} · ${k}`, motivo: mal.slice(0, 4).join('. ') }); continue; } agregar({ op: 'fijar', id: c0.id, campo: k, valor: v, motivo: c0.motivo, fuente: c0.fuente }, { situacion: 'cambia', titulo: `${nombreDe(s, c0.id)} · ${k.replace(/_/g, ' ')}`, antes: ver(campo(s, c0.id, k)), despues: ver(v) }); }
+      for (const [k, v] of distintos) { const mal = campo(s, c0.id, 'ejecucion') || c0.campos?.ejecucion || esBloque(k, v) ? validarCampo(k, v) : []; if (mal.length) { agregar({ op: 'fijar', id: c0.id, campo: k, valor: v }, { situacion: 'no se puede', titulo: `${nombreDe(s, c0.id)} · ${k}`, motivo: mal.slice(0, 4).join('. ') }); continue; } agregar({ op: 'fijar', id: c0.id, campo: k, valor: v, motivo: c0.motivo, fuente: c0.fuente }, { situacion: p.si_difiere === 'conservar' && campo(s, c0.id, k) !== undefined ? 'difiere' : 'cambia', ...(p.si_difiere === 'conservar' && campo(s, c0.id, k) !== undefined ? { motivo: 'Tu versión es distinta y se conserva, salvo que la marques' } : {}), titulo: `${nombreDe(s, c0.id)} · ${k.replace(/_/g, ' ')}`, antes: ver(campo(s, c0.id, k)), despues: ver(v) }); }
       continue;
     }
     if (c0.op === 'fijar') {
@@ -101,7 +107,8 @@ export function planificar(s: Estado, p: Paquete): Renglon[] {
       const mal = campo(s, id, 'ejecucion') || esBloque(c.campo, c.valor) ? validarCampo(c.campo, c.valor) : [];
       if (mal.length) { agregar(c, { situacion: 'no se puede', titulo: `${nombreDe(s, id)} · ${c.campo}`, motivo: mal.slice(0, 4).join('. ') }); continue; }
       const igual = antes !== undefined && canonico(antes) === canonico(c.valor);
-      agregar(c, { situacion: igual ? 'igual' : 'cambia', titulo: `${nombreDe(s, id)} · ${c.campo.replace(/_/g, ' ')}`, antes: ver(antes), despues: ver(c.valor) });
+      const otro = !igual && c0.antes !== undefined && canonico(antes ?? null) !== canonico(c0.antes);
+      agregar(c, { situacion: igual ? 'igual' : otro ? 'difiere' : 'cambia', ...(otro ? { motivo: `Se esperaba ${ver(c0.antes)}. Se conserva lo tuyo, salvo que la marques` } : {}), titulo: `${nombreDe(s, id)} · ${c.campo.replace(/_/g, ' ')}`, antes: ver(antes), despues: ver(c.valor) });
       continue;
     }
     const rec = creadas.has(c0.recurso) ? c0.recurso : resolver(s, c0.recurso);
@@ -219,8 +226,12 @@ export function preparar(s: Estado, archivos: Archivo[]): Plan {
   let sim = s;
   const reloj = relojDeEnsayo(s);
   for (const p of paquetes) {
-    const renglones = planificar(sim, p);
-    plan.pasos.push({ titulo: p.titulo, fuente: p.fuente, renglones });
+    let renglones = planificar(sim, p);
+    const aplicada = !!p.clave && campo(sim, `migracion.${p.clave}`, 'tipo') !== undefined;
+    if (aplicada) renglones = renglones.map((r) => ({ ...r, elegido: false, situacion: r.situacion === 'igual' ? 'igual' : 'ya incorporado' }));
+    else if (p.clave) { const marca = planificar(sim, { ...p, cambios: [{ op: 'crear', id: `migracion.${p.clave}`, tipo: 'migración', nombre: p.titulo }] })[0]!; renglones.push({ ...marca, clave: 'marca', titulo: 'Registro de esta actualización', despues: 'evita aplicarla dos veces' }); }
+    if (p.confirmar) renglones = renglones.map((r) => ({ ...r, elegido: false }));
+    plan.pasos.push({ titulo: p.titulo, fuente: p.fuente, renglones, ...(p.confirmar && !aplicada ? { confirmar: p.confirmar } : {}), ...(p.conjunto ? { conjunto: true } : {}), ...(aplicada ? { aplicada: true } : {}) });
     sim = calcular([...sim.eventos, ...incorporar(sim, renglones, reloj, '', { lote: 'ensayo' })]);
   }
   return plan;

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Dec } from '../nucleo/decimal.ts';
 import { elegirD20, leerFormula, leerUmbrales, tirarDado, umbrales, type Modo } from '../nucleo/dados.ts';
 import { campo, deTipo, nombreDe, num, op, texto, type Entidad } from '../nucleo/registro.ts';
+import { reservaDe } from '../nucleo/tiempo.ts';
 import { conSigno, desglose } from '../nucleo/reglas.ts';
 import type { Op, Valor } from '../nucleo/tipos.ts';
 import { Campo, Hoja } from './comunes.tsx';
@@ -59,7 +60,7 @@ export function Dados() {
   const total = listo ? elegido! + nM! + nG! + nF! + nX! : null;
   const lista = leerUmbrales(cds);
   const u = total !== null && lista.length ? umbrales(total, lista) : null;
-  const pagos: { recurso: string; cantidad: number }[] = f ? (f.campos.gasta ? [{ recurso: texto(f.campos.gasta), cantidad: 1 }] : f.campos.recurso_pago && num(f.campos.coste_u) ? [{ recurso: texto(f.campos.recurso_pago), cantidad: num(f.campos.coste_u) }] : []) : [];
+  const pagos: { recurso: string; cantidad: number }[] = f ? (f.campos.gasta ? [{ recurso: texto(f.campos.gasta), cantidad: 1 }] : f.campos.recurso_pago && num(f.campos.coste_u) ? [{ recurso: reservaDe(s, texto(f.campos.recurso_pago)), cantidad: num(f.campos.coste_u) }] : []) : [];
   const sinCarga = !!f?.campos.gasta && (s.saldos.get(texto(f.campos.gasta))?.valor?.num() ?? 0) < 1;
 
   const registrar = () => {

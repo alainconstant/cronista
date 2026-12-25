@@ -1,5 +1,5 @@
 import { escribirFormula, leerFormula, promedio, rango, sumarFormulas, type Formula } from './dados.ts';
-import { Dec, porTiempo } from './decimal.ts';
+import { Dec } from './decimal.ts';
 import { evaluar } from './formula.ts';
 import { activas, deTipo, num, op, texto, type Entidad, type Estado } from './registro.ts';
 import { modificador } from './reglas.ts';
@@ -20,7 +20,7 @@ const nulo = (v: Valor | undefined): number | null => (typeof v === 'number' ? v
 export interface Modalidad { id: string; momento: string; nombre: string; datos: Obj }
 /** Toda ficha del Códice que diga cómo se ejecuta es una acción. No hay otra lista. */
 export function modalidades(e: Entidad): Modalidad[] {
-  const m = lista(e.campos.ejecucion).map((x) => ({ id: texto(x.id), momento: texto(x.momento), nombre: texto(x.nombre), datos: x }));
+  const m = lista(e.campos.ejecucion).map((x) => ({ id: texto(x.id), momento: texto(x.momento), nombre: x.nombre === e.campos.nombre ? '' : texto(x.nombre), datos: x }));
   if (m.length) return m;
   return e.campos.tipo === 'opción' && e.campos.economia ? [{ id: 'unica', momento: texto(e.campos.economia), nombre: '', datos: {} }] : [];
 }
@@ -209,6 +209,8 @@ export function resolverTecnica(s: Estado, e: Entidad, sel: Seleccion): Resultad
   for (const x of mios) {
     const con = texto(x.concepto);
     if (principal && reemplaza.includes(con)) continue;
+    // abrir algo que ya está abierto no se paga otra vez
+    if (con === 'activación' && c.estado_activo && c.estado_activo !== 'inactiva') continue;
     const u = nulo(x.u);
     const por = con === 'por objetivo' ? sel.objetivos : con === 'por manifestación' ? sel.manifestaciones : 1;
     poner(texto(x.id), con[0]!.toUpperCase() + con.slice(1), u === null ? null : u * por, certeza(x.estado), [por > 1 ? `${u} u × ${por}` : '', texto(x.nota)].filter(Boolean).join('. '), x);
@@ -324,36 +326,5 @@ export function inversa(s: Estado, e: Entidad, sel: Seleccion, que: string, meta
 /** Cambia el estado de algo sostenido y, con él, el efecto que enciende. */
 export function cambiarEstado(s: Estado, e: Entidad, nuevo: string): Op[] {
   const efectos = [...new Set(modalidades(e).map((m) => texto(m.datos.activa)).filter((x) => x && s.entidades.has(x)))];
-  return [...(e.campos.estado_activo === nuevo ? [] : [op.fijar(s, e.id, 'estado_activo', nuevo)]), ...efectos.filter((x) => (s.entidades.get(x)!.campos.activo === true) !== (nuevo !== 'inactiva')).map((x) => op.fijar(s, x, 'activo', nuevo !== 'inactiva'))];
-}
-
-// ── Técnicas sostenidas y tiempo ─────────────────────────────────────────────
-export interface Sostenida { entidad: Entidad; estado: Obj; reserva: string; coste: Dec | null }
-export function sostenidas(s: Estado): Sostenida[] {
-  return activas(s).flatMap((e) => {
-    const a = lista(e.campos.estados).find((x) => texto(x.id) === e.campos.estado_activo);
-    if (!a) return [];
-    const u = nulo(a.coste_u_s);
-    return [{ entidad: e, estado: a, reserva: texto(e.campos.paga), coste: u === null ? null : Dec.de(u.toString()) }];
-  });
-}
-export interface Balance { reserva: Entidad; saldo: Dec | null; genera: Dec | null; consume: Dec; desconocidos: number; neto: Dec | null; autonomia: Dec | null }
-/** Tasas por minuto de cada reserva con lo que está encendido ahora. */
-export function balances(s: Estado): Balance[] {
-  const ss = sostenidas(s);
-  return deTipo(s, 'recurso').filter((r) => r.campos.grupo === 'energía' && r.campos.protegida !== true).map((r) => {
-    const g = nulo(r.campos.generacion_u_min), mias = ss.filter((x) => x.reserva === r.id);
-    const genera = g === null ? null : Dec.de(g.toString());
-    const consume = mias.reduce((t, x) => (x.coste ? t.mas(x.coste.por(Dec.de(60))) : t), Dec.cero);
-    const neto = genera ? genera.menos(consume) : null;
-    const saldo = s.saldos.get(r.id)?.valor ?? null;
-    return { reserva: r, saldo, genera, consume, desconocidos: mias.filter((x) => !x.coste).length, neto, autonomia: neto && saldo && neto.cmp(Dec.cero) < 0 ? saldo.entre(neto.neg()) : null };
-  });
-}
-export interface LineaTiempo { clave: string; reserva: string; concepto: string; delta: Dec | null }
-/** Qué pasaría al avanzar el tiempo. Lo desconocido se muestra y no se cobra. */
-export function planTiempo(s: Estado, segundos: Dec): LineaTiempo[] {
-  const l: LineaTiempo[] = balances(s).filter((b) => b.genera && b.genera.cmp(Dec.cero) > 0).map((b) => ({ clave: `g:${b.reserva.id}`, reserva: b.reserva.id, concepto: 'Generación', delta: porTiempo(b.genera!, 'min', segundos) }));
-  for (const x of sostenidas(s)) l.push({ clave: `m:${x.entidad.id}`, reserva: x.reserva, concepto: `${texto(x.entidad.campos.nombre)}, ${texto(x.estado.nombre).toLowerCase()}`, delta: x.coste && x.reserva ? porTiempo(x.coste, 's', segundos).neg() : null });
-  return l;
+  return [...(e.campos.estado_activo === nuevo ? [] : [op.fijar(s, e.id, 'estado_activo', nuevo)]), ...(e.campos.estado_por_confirmar === true ? [op.fijar(s, e.id, 'estado_por_confirmar', false)] : []), ...efectos.filter((x) => (s.entidades.get(x)!.campos.activo === true) !== (nuevo !== 'inactiva')).map((x) => op.fijar(s, x, 'activo', nuevo !== 'inactiva'))];
 }

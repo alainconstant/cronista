@@ -1,5 +1,5 @@
 {
-  "name": "cronista", "version": "0.3.1", "private": true, "type": "module",
+  "name": "cronista", "version": "0.4.0", "private": true, "type": "module",
   "description": "Administrador de personaje para campañas largas. Local primero, sin conexión y preparado para sincronizar.",
   "engines": { "node": ">=22.18" },
   "scripts": {

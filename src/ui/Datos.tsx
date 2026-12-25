@@ -12,10 +12,10 @@ import { mesa, useMesa, VERSION_APP } from './mesa.ts';
 
 export const leerArchivos = (fs: FileList | null): Promise<Archivo[]> => Promise.all([...(fs ?? [])].map(async (f) => ({ nombre: f.name, tipo: f.type || 'text/plain', texto: await f.text() })));
 
-function Fila({ r, cambiar }: { r: Renglon; cambiar: (r: Renglon) => void }) {
+function Fila({ r, cambiar, fija }: { r: Renglon; cambiar: (r: Renglon) => void; fija?: boolean }) {
   const [edita, setEdita] = useState(false);
   const c = r.cambio;
-  const editable = c.op !== 'crear' && r.situacion !== 'no se puede' && (c.op !== 'fijar' || typeof c.valor !== 'object');
+  const editable = !fija && c.op !== 'crear' && r.situacion !== 'no se puede' && (c.op !== 'fijar' || typeof c.valor !== 'object');
   const crudo = c.op === 'fijar' ? c.valor : c.op === 'lectura' ? c.valor : c.op === 'mover' ? c.delta : '';
   const [t, setT] = useState(String(crudo ?? ''));
   const aplicar = () => {
@@ -27,7 +27,7 @@ function Fila({ r, cambiar }: { r: Renglon; cambiar: (r: Renglon) => void }) {
   };
   return (
     <li className={r.elegido ? '' : 'fuera'}>
-      <label><input type="checkbox" checked={r.elegido} disabled={r.situacion === 'no se puede'} onChange={(e) => cambiar({ ...r, elegido: e.target.checked })} />
+      <label><input type="checkbox" checked={r.elegido} disabled={fija || r.situacion === 'no se puede'} onChange={(e) => cambiar({ ...r, elegido: e.target.checked })} />
         <span><b>{r.titulo}</b>{r.motivo && <small>{r.motivo}</small>}<small className="cambio">{r.antes !== undefined && <><del>{r.antes.slice(0, 160)}</del> </>}<ins>{r.despues?.slice(0, 220)}</ins></small></span></label>
       <div><em>{r.situacion}</em>{editable && !edita && <button className="quieto" onClick={() => setEdita(true)}>Editar</button>}</div>
       {edita && <span className="junto"><input aria-label="Valor nuevo" value={t} onChange={(e) => setT(e.target.value)} /><button onClick={aplicar}>Usar</button></span>}
@@ -47,14 +47,17 @@ export function VistaPrevia({ plan: p0, cerrar }: { plan: Plan; cerrar: (hecho: 
     <Hoja titulo="Cambios detectados" cerrar={() => cerrar(false)} ancha>
       {plan.avisos.map((a) => <p key={a} className="nota">{a}</p>)}
       {plan.documentos.length > 0 && <p>{plan.documentos.length === 1 ? 'Se guarda 1 documento original' : `Se guardan ${plan.documentos.length} documentos originales`}, sin modificar.</p>}
-      {todos.length > 0 && <div className="botones"><button onClick={() => poner(-1, (r) => ({ ...r, elegido: seElige(r) }))}>Marcar todos</button><button onClick={() => poner(-1, (r) => ({ ...r, elegido: false }))}>Desmarcar todos</button></div>}
+      {todos.length > 0 && <div className="botones"><button onClick={() => setPlan({ ...plan, pasos: plan.pasos.map((p) => (p.confirmar || p.aplicada ? p : { ...p, renglones: p.renglones.map((r) => ({ ...r, elegido: seElige(r) })) })) })}>Marcar todos</button><button onClick={() => poner(-1, (r) => ({ ...r, elegido: false }))}>Desmarcar todos</button></div>}
       {plan.pasos.map((p, i) => {
         const vis = p.renglones.filter((r) => verIguales || r.situacion !== 'igual');
         const suman = p.renglones.filter((r) => r.elegido).length;
         return (
           <details key={i} open={p.renglones.length <= 40}>
             <summary><b>{p.titulo}</b> <small>{suman} de {p.renglones.length} cambios{p.fuente ? `. ${p.fuente}` : ''}</small></summary>
-            <ul className="previa">{vis.map((r) => <Fila key={r.clave} r={r} cambiar={(x) => poner(i, (y) => (y.clave === r.clave ? x : y))} />)}</ul>
+            {p.aplicada && <p className="nota">Este paso ya se aplicó a este personaje. No se repite.</p>}
+            {p.confirmar && <p className="nota">{p.confirmar}</p>}
+            {(p.conjunto || p.confirmar) && !p.aplicada && <label className="tilde"><input type="checkbox" checked={suman > 0} onChange={(e) => poner(i, (r) => ({ ...r, elegido: e.target.checked && seElige(r) }))} />Aplicar este paso{p.conjunto ? ' completo' : ''}</label>}
+            <ul className="previa">{vis.map((r) => <Fila key={r.clave} fija={p.conjunto || p.aplicada} r={r} cambiar={(x) => poner(i, (y) => (y.clave === r.clave ? x : y))} />)}</ul>
           </details>);
       })}
       {todos.some((r) => r.situacion === 'igual') && <label className="tilde"><input type="checkbox" checked={verIguales} onChange={(e) => setVerIguales(e.target.checked)} />Mostrar también lo que ya estaba igual</label>}

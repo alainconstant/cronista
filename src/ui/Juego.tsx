@@ -5,6 +5,8 @@ import { campo, deTipo, nombreDe, num, op, texto, type Entidad, type Estado } fr
 import { cdConcentracion, conSigno, desglose, maximoDe } from '../nucleo/reglas.ts';
 import type { Op, Valor } from '../nucleo/tipos.ts';
 import { biblioteca, esTecnica, inicial, resolverTecnica, type Modalidad } from '../nucleo/ejecucion.ts';
+import { disponible, lecturaConciliada, maximaDe, porLiquidar, protegidaDe } from '../nucleo/tiempo.ts';
+import { HojaAnuncio, HojaLiquidar, HojaProyectos, HojaPrueba, Laboratorio, PorLiquidar, Recarga } from './Laboratorio.tsx';
 import { MOMENTOS } from '../nucleo/esquema.ts';
 import { Filtros, hayFiltro, pasa, SIN_FILTRO, type Filtro } from './Filtros.tsx';
 import { Campo, Hoja, HojaDesglose, Icono } from './comunes.tsx';
@@ -22,7 +24,8 @@ export const PV = 'recursos.pv', TEMP = 'recursos.pv_temporales';
 function Constelacion({ abrir }: { abrir: (h: string) => void }) {
   const { estado: s } = useMesa();
   const pv = saldoDe(s, PV), max = maximoDe(s, PV), temp = saldoDe(s, TEMP);
-  const libres = energias(s).filter((e) => e.campos.protegida !== true);
+  // además de la energía, un recurso con rumbo propio puede acompañar a la vida
+  const libres = [...energias(s).filter((e) => e.campos.protegida !== true), ...deTipo(s, 'recurso').filter((e) => e.campos.grupo !== 'energía' && e.campos.rumbo)];
   const oeste = libres.filter((e) => e.campos.rumbo === 'oeste'), este = libres.filter((e) => e.campos.rumbo === 'este');
   const resto = libres.filter((e) => !oeste.includes(e) && !este.includes(e));
   resto.forEach((e, i) => (i % 2 ? este : oeste).push(e));
@@ -33,7 +36,7 @@ function Constelacion({ abrir }: { abrir: (h: string) => void }) {
         <button key={e.id} className="presencia" onClick={() => abrir(e.id)}>
           <span className="nombre">{texto(e.campos.nombre)}</span>
           <strong>{saldoDe(s, e.id)?.ver() ?? '¿?'}</strong>
-          <small>{e.campos.abierta ? 'cuenta abierta' : 'unidades'}</small>
+          <small>{[maximaDe(s, e.id) ? `de ${maximaDe(s, e.id)!.ver()}` : '', e.campos.provisional === true ? 'provisional' : e.campos.abierta ? 'cuenta abierta' : maximaDe(s, e.id) ? '' : 'unidades'].filter(Boolean).join(', ')}</small>
         </button>
       ))}
     </div>
@@ -51,6 +54,7 @@ function Constelacion({ abrir }: { abrir: (h: string) => void }) {
         <span><strong>{pv?.ver(0) ?? '¿?'}</strong><small>de {max ?? '¿?'} PV</small>{temp && temp.cmp(Dec.cero) > 0 && <em>+{temp.ver(0)} temp.</em>}</span>
       </button>
       {lado(este, 'este')}
+      {libres.filter((e) => protegidaDe(s, e.id).cmp(Dec.cero) > 0).map((e) => <p key={e.id} className="protegida"><button onClick={() => abrir(e.id)}>{disponible(s, e.id)?.ver() ?? '¿?'} u disponibles. {protegidaDe(s, e.id).ver(0)} protegidas, incluidas en el total</button></p>)}
       {prot.map((e) => <p key={e.id} className="protegida"><button onClick={() => abrir(e.id)}>{texto(e.campos.nombre)}: {saldoDe(s, e.id)?.ver(0) ?? '¿?'} u</button></p>)}
     </section>
   );
@@ -109,7 +113,9 @@ export function HojaRecurso({ id, cerrar }: { id: string; cerrar: () => void }) 
   const [t, setT] = useState('');
   const [m, setM] = useState('');
   const n = Dec.leer(t);
+  const [cierra, setCierra] = useState(false);
   const ok = !!n && n.cmp(Dec.cero) > 0;
+  const toca = ok && protegidaDe(s, id).cmp(Dec.cero) > 0 && (disponible(s, id)?.cmp(n) ?? 0) < 0;
   const u = r.campos.unidad ? ` ${texto(r.campos.unidad)}` : '';
   const max = maximoDe(s, id);
   const nombre = texto(r.campos.nombre);
@@ -120,18 +126,22 @@ export function HojaRecurso({ id, cerrar }: { id: string; cerrar: () => void }) 
   const recientes = (sal?.movimientos ?? []).slice(-6).reverse().map((x) => s.porId.get(x)!);
   return (
     <Hoja titulo={nombre} cerrar={cerrar}>
-      <p className="gran-total">{sal?.valor?.ver() ?? 'Desconocido'}<small>{u}{max !== null ? ` de ${max}` : ''}</small></p>
+      <p className="gran-total">{sal?.valor?.ver() ?? 'Desconocido'}<small>{u}{max !== null ? ` de ${Dec.de(max).ver()}` : ''}</small></p>
+      {protegidaDe(s, id).cmp(Dec.cero) > 0 && <p>Disponible: <b>{disponible(s, id)?.ver() ?? '¿?'} u</b>. Las {protegidaDe(s, id).ver(0)} protegidas están incluidas en el total y no se gastan.</p>}
       {r.campos.protegida === true && <p className="nota">Reserva protegida. No sirve para combate: cambiala solo si el DM lo adjudica.</p>}
-      {r.campos.abierta && <p className="nota">Cuenta abierta. {texto(r.campos.abierta)}. <button className="enlace" onClick={() => void mesa.hacer(`Cuenta de ${nombre} cerrada`, (e) => [op.fijar(e, id, 'abierta', null)])}>Ya está cerrada</button></p>}
+      {r.campos.abierta && <p className="nota">{r.campos.provisional === true ? 'Saldo provisional' : 'Cuenta abierta'}. {texto(r.campos.abierta)}. <button className="enlace" onClick={() => void mesa.hacer(`Cuenta de ${nombre} cerrada`, (e) => [op.fijar(e, id, 'abierta', null), ...(e.entidades.get(id)!.campos.provisional === true ? [op.fijar(e, id, 'provisional', false)] : [])])}>Ya está cerrada</button></p>}
       {r.campos.detalle && <p>{texto(r.campos.detalle)}</p>}
       {r.campos.recuperacion && <p>Recuperación: {texto(r.campos.recuperacion)}</p>}
+      <Recarga id={id} />
       <Campo rotulo="Cantidad"><input autoFocus inputMode="decimal" className="cifra" placeholder="0" value={t} onChange={(e) => setT(e.target.value)} /></Campo>
       <Campo rotulo="Motivo (opcional)"><input value={m} onChange={(e) => setM(e.target.value)} /></Campo>
       <div className="botones">
-        <button className="peligro" disabled={!ok} onClick={() => mover(-1)}>Gastar</button>
+        <button className="peligro" disabled={!ok || toca} onClick={() => mover(-1)}>Gastar</button>
         <button className="cura" disabled={!ok} onClick={() => mover(1)}>Recuperar</button>
-        <button disabled={!n} onClick={() => { void mesa.hacer(`Lectura de ${nombre}: ${n!.ver()}${u}${m ? `, ${m}` : ''}`, (e) => [op.lectura(e, id, n!)]); cerrar(); }}>Anotar lectura nueva</button>
+        <button disabled={!n} onClick={() => { void mesa.hacer(`Lectura de ${nombre}: ${n!.ver()}${u}${m ? `, ${m}` : ''}`, (e) => lecturaConciliada(e, id, n!, cierra)); cerrar(); }}>Anotar lectura nueva</button>
       </div>
+      {(r.campos.provisional === true || r.campos.abierta) && <label className="tilde"><input type="checkbox" checked={cierra} onChange={(e) => setCierra(e.target.checked)} />La lectura es definitiva: deja de ser provisional{porLiquidar(s).length ? ` y ya incluye ${porLiquidar(s).length} cuentas por liquidar` : ''}</label>}
+      {toca && <p className="nota">Como gasto no entra: usaría energía protegida.</p>}
       <small className="ayuda">Una lectura reemplaza el saldo con lo que midió el DM. Los gastos anteriores no se vuelven a contar.</small>
       {sal?.lectura && (
         <><h3>De dónde sale</h3>
@@ -221,8 +231,8 @@ function HojaOpcion({ id, cerrar }: { id: string; cerrar: () => void }) {
   };
   const conc = texto(personaje(s)?.campos.concentracion_actual);
   const sinDatos = c.restitucion && (!costoRest || !pago);
-  const pagador = pago ? saldoDe(s, pago) : null;
-  const noAlcanza = c.restitucion && pagador !== null && pagador.num() < costoRest;
+  const pagador = pago ? disponible(s, pago) : null;
+  const noAlcanza = pagador !== null && pagador.num() < (c.restitucion ? costoRest : costos.reduce((t, x) => t + (x.recurso === 'energía' ? x.cantidad ?? 0 : 0), 0));
   const d8 = Math.min(5, num(campo(s, espacio, 'circulo')) + 1);
   return (
     <Hoja titulo={nombre} cerrar={cerrar}>
@@ -252,7 +262,7 @@ function HojaOpcion({ id, cerrar }: { id: string; cerrar: () => void }) {
       )}
       {(c.restitucion || costos.some((x) => x.recurso === 'energía')) && (
         <Campo rotulo={c.restitucion ? 'Paga' : `Costo: ${costos.find((x) => x.recurso === 'energía')?.cantidad?.toLocaleString('es-AR')} u medidas en un ensayo`} ayuda={c.restitucion ? undefined : 'No es una tarifa confirmada. Elegí una reserva solo si querés cobrarlo.'}>
-          <select value={pago} onChange={(e) => setPago(e.target.value)}><option value="">{c.restitucion ? 'Elegí una reserva' : 'No cobrar ahora'}</option>{reservas.map((r) => <option key={r.id} value={r.id}>{texto(r.campos.nombre)}: {saldoDe(s, r.id)?.ver() ?? 'desconocido'} u</option>)}</select>
+          <select value={pago} onChange={(e) => setPago(e.target.value)}><option value="">{c.restitucion ? 'Elegí una reserva' : 'No cobrar ahora'}</option>{reservas.map((r) => <option key={r.id} value={r.id}>{texto(r.campos.nombre)}: {disponible(s, r.id)?.ver() ?? 'desconocido'} u</option>)}</select>
         </Campo>
       )}
       {costos.filter((x) => x.recurso !== 'energía').map((x) => <p key={x.recurso}>Usa {x.cantidad ?? 'la cantidad que elijas'} de {nombreDe(s, x.recurso)}: quedan {saldoDe(s, x.recurso)?.ver(0) ?? '¿?'}.</p>)}
@@ -286,8 +296,11 @@ const pieDe = (s: Estado, o: Entidad, m: Modalidad): string => {
   return [typeof r.ataque === 'number' ? conSigno(r.ataque) : '', d.length > 1 ? `${d.length} componentes` : d[0]?.dados ?? '', Array.isArray(o.campos.partes) ? 'combinación' : r.costes.length ? (r.total ? `${r.total.ver()} u` : 'coste pendiente') : ''].filter(Boolean).join(', ');
 };
 
+const FUERA = new Set(['fuera de combate', 'preparación']);
+
 function Turno({ abrir }: { abrir: (h: string) => void }) {
   const { estado: s, dadosDigitales } = useMesa();
+  const [ambito, setAmbito] = useState<'combate' | 'exploracion' | 'laboratorio'>('combate');
   const [g, setG] = useState('acción');
   const [filtro, setFiltro] = useState<Filtro>(SIN_FILTRO);
   const [regen, setRegen] = useState('');
@@ -301,12 +314,13 @@ function Turno({ abrir }: { abrir: (h: string) => void }) {
     ...(e.entidades.has('combate') ? [] : [op.crear('combate', 'combate', 'Combate')]),
     op.fijar(e, 'combate', 'ronda', sig), op.fijar(e, 'combate', 'regenero_en', null), ...['accion', 'adicional', 'reaccion', 'movimiento'].map((k) => op.fijar(e, 'combate', k, false)),
   ]);
-  const todas = biblioteca(s).filter(({ entidad, modalidad }) => pasa(s, entidad, filtro) && (!filtro.disponibles || !impedimento(s, entidad, modalidad)));
+  const todas = biblioteca(s).filter(({ entidad, modalidad }) => !entidad.campos.proyectos && !entidad.campos.uso_en_pruebas && FUERA.has(modalidad.momento) === (ambito === 'exploracion') && pasa(s, entidad, filtro) && (!filtro.disponibles || !impedimento(s, entidad, modalidad)));
   const conItems = new Map<string, number>();
   todas.forEach(({ modalidad: m }) => conItems.set(m.momento, (conItems.get(m.momento) ?? 0) + 1));
-  const fijos = ['acción', 'adicional', 'reacción', 'al impactar', 'libre'];
+  const fijos = ambito === 'combate' ? ['acción', 'adicional', 'reacción', 'al impactar', 'libre'] : ['fuera de combate'];
   const momentos = [...fijos, ...[...MOMENTOS, ...conItems.keys()].filter((m, i, l) => !fijos.includes(m) && conItems.has(m) && l.indexOf(m) === i)];
-  const ops = todas.filter(({ modalidad: m }) => m.momento === g).sort((a, b) => Number(b.entidad.campos.favorito === true) - Number(a.entidad.campos.favorito === true) || num(a.entidad.campos.orden, 500) - num(b.entidad.campos.orden, 500) || texto(a.entidad.campos.nombre).localeCompare(texto(b.entidad.campos.nombre), 'es'));
+  const sel = momentos.includes(g) ? g : momentos[0]!;
+  const ops = todas.filter(({ modalidad: m }) => m.momento === sel).sort((a, b) => Number(b.entidad.campos.favorito === true) - Number(a.entidad.campos.favorito === true) || num(a.entidad.campos.orden, 500) - num(b.entidad.campos.orden, 500) || texto(a.entidad.campos.nombre).localeCompare(texto(b.entidad.campos.nombre), 'es'));
   return (
     <section className="turno" aria-labelledby="t-turno">
       <header>
@@ -327,8 +341,10 @@ function Turno({ abrir }: { abrir: (h: string) => void }) {
             {dadosDigitales && <button onClick={() => sumarVida(tirar(leerFormula(formula)!).total)}>Tirar</button>}</span></div>
       )}
       {vencidos.map((e) => <div key={e.id} className="franja"><span>{texto(e.campos.nombre)} cumplió su minuto.</span><button onClick={() => void mesa.hacer(`${texto(e.campos.nombre)}: terminó`, (x) => [op.fijar(x, e.id, 'activo', false)])}>Apagar</button></div>)}
+      <div className="ambitos" role="group" aria-label="Qué estás haciendo">{([['combate', 'Combate'], ['exploracion', 'Exploración'], ['laboratorio', 'Laboratorio']] as const).map(([k, n]) => <button key={k} aria-pressed={ambito === k} onClick={() => setAmbito(k)}>{n}</button>)}</div>
+      {ambito === 'laboratorio' ? <Laboratorio abrir={abrir} /> : <>
       <Filtros valor={filtro} poner={setFiltro} />
-      <div className="solapas" role="tablist">{momentos.map((k) => <button key={k} role="tab" aria-selected={g === k} onClick={() => setG(k)}>{k[0]!.toUpperCase() + k.slice(1)}{conItems.get(k) ? <small> {conItems.get(k)}</small> : null}</button>)}</div>
+      <div className="solapas" role="tablist">{momentos.map((k) => <button key={k} role="tab" aria-selected={sel === k} onClick={() => setG(k)}>{k[0]!.toUpperCase() + k.slice(1)}{conItems.get(k) ? <small> {conItems.get(k)}</small> : null}</button>)}</div>
       <ul className="opciones">
         {ops.map(({ entidad: o, modalidad: m }) => {
           const no = impedimento(s, o, m);
@@ -338,7 +354,7 @@ function Turno({ abrir }: { abrir: (h: string) => void }) {
           return <li key={`${o.id}/${m.id}`}><button className={no ? 'no' : ''} onClick={() => abrir(esTecnica(o) ? `tecnica:${o.id}:${m.id}` : o.id)}><span><b>{texto(o.campos.nombre)}{m.nombre && `: ${m.nombre}`}</b>{on && <em>Encendido</em>}<small>{no ?? ([texto(o.campos.perspectiva), texto(m.datos.condicion) || texto(o.campos.detalle)].filter(Boolean).join('. '))}</small></span>{pie && <output>{pie}</output>}</button></li>;
         })}
         {!ops.length && <li className="vacio">{hayFiltro(filtro) ? 'Ninguna acción pasa los filtros en este momento.' : 'Todavía no hay acciones acá. En el Códice, agregale una modalidad de ejecución a cualquier ficha y aparece sola.'}</li>}
-      </ul>
+      </ul></>}
     </section>
   );
 }
@@ -438,8 +454,8 @@ export function Juego() {
         </div>
       </div>
       <Turno abrir={setH} />
-      <div className="col-c"><PorResolver abrir={setH} /><Sostenidas abrir={setH} /><Recursos abrir={setH} /><Defensas /></div>
-      {h?.startsWith('tecnica:') ? <HojaTecnica key={h} id={h.split(':')[1]!} modalidad={h.split(':')[2]!} cerrar={cerrar} resolver={(x) => setH(`resolver:${x}`)} /> : h?.startsWith('resolver:') ? <HojaResolver key={h} id={h.slice(9)} cerrar={cerrar} /> : h === 'tiempo' ? <HojaTiempo cerrar={cerrar} /> : h === 'vida' ? <HojaVida cerrar={cerrar} /> : h === 'descanso' ? <HojaDescanso cerrar={cerrar} /> : h === 'estado' ? <HojaEstado cerrar={cerrar} />
+      <div className="col-c"><PorResolver abrir={setH} /><PorLiquidar abrir={setH} /><Sostenidas abrir={setH} /><Recursos abrir={setH} /><Defensas /></div>
+      {h?.startsWith('tecnica:') ? <HojaTecnica key={h} id={h.split(':')[1]!} modalidad={h.split(':')[2]!} cerrar={cerrar} resolver={(x) => setH(`resolver:${x}`)} /> : h?.startsWith('resolver:') ? <HojaResolver key={h} id={h.slice(9)} cerrar={cerrar} /> : h === 'prueba' ? <HojaAnuncio cerrar={cerrar} seguir={(x) => setH(`prueba:${x}`)} /> : h?.startsWith('prueba:') ? <HojaPrueba key={h} id={h.slice(7)} cerrar={cerrar} /> : h?.startsWith('proyectos:') ? <HojaProyectos id={h.slice(10)} cerrar={cerrar} /> : h?.startsWith('liquidar:') ? <HojaLiquidar id={h.slice(9)} cerrar={cerrar} /> : h === 'tiempo' ? <HojaTiempo cerrar={cerrar} /> : h === 'vida' ? <HojaVida cerrar={cerrar} /> : h === 'descanso' ? <HojaDescanso cerrar={cerrar} /> : h === 'estado' ? <HojaEstado cerrar={cerrar} />
         : h === 'ca' || h === 'iniciativa' ? <HojaDesglose objetivo={h} cerrar={cerrar} />
         : h && campo(s, h, 'tipo') === 'opción' ? <HojaOpcion id={h} cerrar={cerrar} /> : h ? <HojaRecurso id={h} cerrar={cerrar} /> : null}
     </div>

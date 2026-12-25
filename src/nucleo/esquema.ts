@@ -11,7 +11,7 @@ export interface Dato { clase: ClaseDato; ayuda: string; opciones?: readonly str
 export interface Bloque { titulo: string; forma: 'lista' | 'objeto' | 'textos' | 'mapa'; ayuda: string; datos?: Record<string, Dato>; opciones?: readonly string[] }
 
 export const CERTEZAS = ['confirmado', 'estimado', 'pendiente'] as const;
-export const MOMENTOS = ['acción', 'adicional', 'reacción', 'movimiento', 'al impactar', 'al recibir daño', 'al comenzar el turno', 'al finalizar el turno', 'libre', 'automática', 'sostenida', 'modificación', 'sustituye un ataque', 'preparación', 'acción experimental', 'fuera de turno'] as const;
+export const MOMENTOS = ['acción', 'adicional', 'reacción', 'movimiento', 'al impactar', 'al recibir daño', 'al comenzar el turno', 'al finalizar el turno', 'libre', 'automática', 'sostenida', 'modificación', 'sustituye un ataque', 'preparación', 'acción experimental', 'fuera de turno', 'fuera de combate'] as const;
 export const FUNCIONES = ['ofensiva', 'defensiva', 'movilidad', 'recuperación', 'control', 'percepción', 'espacial', 'equipamiento', 'dominio'] as const;
 export const CONCEPTOS = ['activación', 'base', 'configuración', 'ejecución', 'modificación', 'por objetivo', 'por manifestación', 'desarrollo'] as const;
 export const MODELOS = ['lineal', 'umbrales', 'porcentual', 'progresivo', 'fórmula'] as const;
@@ -102,7 +102,15 @@ export const ESQUEMA: Record<string, Bloque> = {
   },
   estados: {
     titulo: 'Estados de mantenimiento', forma: 'lista', ayuda: 'Para lo que queda activo. El consumo se cobra al avanzar el tiempo.',
-    datos: { id, nombre: { clase: 'sugerencia', requerido: true, opciones: ['Preparada', 'Latente', 'Mantenimiento mínimo', 'Actividad ordinaria', 'Actividad intensa', 'Potencia máxima', 'Recuperación'], ayuda: 'Inactiva ya existe siempre.' }, coste_u_s: { clase: 'numero', nulo: true, requerido: true, ayuda: 'Unidades por segundo. null si no se conoce.' }, nota, estado },
+    datos: { id, nombre: { clase: 'sugerencia', requerido: true, opciones: ['Preparada', 'Latente', 'Mantenimiento mínimo', 'Actividad ordinaria', 'Actividad intensa', 'Potencia máxima', 'Recuperación'], ayuda: 'Inactiva ya existe siempre.' }, coste_u_s: { clase: 'numero', nulo: true, ayuda: 'Unidades por segundo. null si no se conoce.' }, coste_u_min: { clase: 'numero', nulo: true, ayuda: 'O unidades por minuto. Poné una de las dos, la que figure en la fuente.' }, nota, estado },
+  },
+  proyectos: {
+    titulo: 'Proyectos en paralelo', forma: 'objeto', ayuda: 'Para una capacidad que sostiene varias investigaciones a la vez. Cada proyecto es una ficha de tipo "proyecto" con gestor (id de esta capacidad) y situacion: activo, suspendido o archivado.',
+    datos: {
+      plazas: { clase: 'numero', requerido: true, ayuda: 'Cuántos pueden estar activos.' },
+      coste_total_u_min: { clase: 'lista', requerido: true, ayuda: 'Gasto de todos juntos por minuto según cuántos haya activos, empezando por ninguno: [0, 0.5, 1.1].' },
+      suspendido_u_min: { clase: 'numero', nulo: true, ayuda: 'Lo que consume cada uno en pausa. null si no se conoce.' },
+    },
   },
   descuentos: {
     titulo: 'Descuentos que otorga', forma: 'lista', ayuda: 'Van en quien da el beneficio, no en quien lo recibe. Se aplican solo si los elegís.',
@@ -168,6 +176,7 @@ export function validarCampo(campo: string, v: Valor | undefined): string[] {
       if (typeof x === 'string') { if (ids.has(x)) e.push(`${campo}[${i}].id: "${x}" está repetido`); ids.add(x); }
     });
   }
+  if (campo === 'estados' && Array.isArray(v) && !e.length) v.forEach((o, i) => { const x = o as Record<string, Valor>; if ((x.coste_u_s === undefined) === (x.coste_u_min === undefined)) e.push(`estados[${i}]: poné coste_u_s o coste_u_min, una de las dos`); });
   if (campo === 'escalas' && Array.isArray(v) && !e.length) v.forEach((o, i) => {
     const x = o as Record<string, Valor>;
     const falta = { lineal: ['cada', 'suma'], umbrales: ['umbrales'], porcentual: ['referencia'], progresivo: ['pasos', 'suma'], fórmula: ['expresion'] }[x.modelo as string]!.filter((k) => x[k] === undefined);

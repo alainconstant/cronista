@@ -63,6 +63,14 @@ Cualquier ficha del Códice con el dato `ejecucion` aparece en combate: no hay u
 
 El motor (`src/nucleo/ejecucion.ts`) calcula potencia, costes, descuentos y combinaciones. Lo que no tiene una configuración adjudicada ni una regla queda pendiente. Las fórmulas pasan por un intérprete propio que solo conoce números, funciones y variables autorizadas.
 
+## Energía, tiempo e investigación
+
+Una reserva puede tener máximo (`maximo`) y una parte que no se gasta (`protegida_u`, incluida en el total). `src/nucleo/tiempo.ts` calcula cada tramo de tiempo con lo que está encendido, no acumula por encima del máximo y frena antes de tocar lo protegido. Un recurso con `recarga` se paga al empezar y vuelve cuando se cumple su tiempo.
+
+`proyectos.ts` maneja investigaciones paralelas con gasto conjunto. `pruebas.ts` fija la CD y el modificador antes de los dados. Lo que ocurre sin precio confirmado queda por liquidar.
+
+Un paquete puede traer `clave` (se aplica una sola vez), `confirmar` (no se marca solo), `conjunto` (entra completo o no entra) y `si_difiere: "conservar"`.
+
 ## Bloque de cambios
 
 La app incorpora texto del DM con este formato, siempre con vista previa. Desde Datos podés copiar las instrucciones para el DM.
